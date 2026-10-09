@@ -2,12 +2,14 @@
 
 namespace Mmoollllee\Cms;
 
+use Closure;
 use Filament\Exceptions\NoDefaultPanelSetException;
 use Filament\Facades\Filament;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 use Mmoollllee\Cms\Contracts\Tenant;
+use Mmoollllee\Cms\Filament\CmsPlugin;
 use Mmoollllee\Cms\Filament\Resources\Contents\CatchAllContentResource;
 use Mmoollllee\Cms\Filament\Resources\Contents\TenantScopedContentResource;
 use Mmoollllee\Cms\Sites\Notice\Blueprint as NoticeBlueprint;
@@ -54,6 +56,9 @@ class Cms
 
     /** Create and edit the shared layout presets. */
     public const ABILITY_MANAGE_LAYOUT_PRESETS = 'cms.manage-layout-presets';
+
+    /** Edit rich text as raw HTML (the blocks' HTML tab, the editor's source view). */
+    public const ABILITY_EDIT_HTML = 'cms.edit-html';
 
     /**
      * Whether the user may see a tenant's unpublished content (preview) and edit
@@ -650,11 +655,81 @@ class Cms
     }
 
     // -------------------------------------------------------------------------
+    //  Host hooks — how an app with its own tenancy, routes and preview tells
+    //  the engine what the site layer would otherwise answer.
+    // -------------------------------------------------------------------------
+
+    /** @var (Closure(): ?Tenant)|null */
+    protected static ?Closure $tenantResolver = null;
+
+    /** @var (Closure(string, array<string, mixed>, ?Tenant): ?string)|null */
+    protected static ?Closure $frontendUrlResolver = null;
+
+    /** @var (Closure(Model, string): ?string)|null */
+    protected static ?Closure $previewUrlResolver = null;
+
+    /**
+     * Where the current tenant comes from when nothing set it on CurrentTenant
+     * (the site layer sets it from the host). A host app answers from its own
+     * resolution — Filament's tenant in its panel, its own on its frontend.
+     *
+     * @param  (Closure(): ?Tenant)|null  $resolver
+     */
+    public static function resolveTenantUsing(?Closure $resolver): void
+    {
+        static::$tenantResolver = $resolver;
+    }
+
+    /** @return (Closure(): ?Tenant)|null */
+    public static function tenantResolver(): ?Closure
+    {
+        return static::$tenantResolver;
+    }
+
+    /**
+     * How a content path becomes the URL the panel links to ("Öffnen", the
+     * path preview, the topbar). Without it the engine asks the site layer's
+     * `content.show` route on the current host — wrong for a panel on a host of
+     * its own.
+     *
+     * @param  (Closure(string $path, array<string, mixed> $query, ?Tenant $tenant): ?string)|null  $resolver
+     */
+    public static function resolveFrontendUrlUsing(?Closure $resolver): void
+    {
+        static::$frontendUrlResolver = $resolver;
+    }
+
+    /** @return (Closure(string, array<string, mixed>, ?Tenant): ?string)|null */
+    public static function frontendUrlResolver(): ?Closure
+    {
+        return static::$frontendUrlResolver;
+    }
+
+    /**
+     * The URL "Vorschau" opens for a record's unpublished state. Without it the
+     * engine switches the session-sticky preview mode on the frontend URL — which
+     * needs the panel and the site to share a session.
+     *
+     * @param  (Closure(Model $record, string $path): ?string)|null  $resolver
+     */
+    public static function resolvePreviewUrlUsing(?Closure $resolver): void
+    {
+        static::$previewUrlResolver = $resolver;
+    }
+
+    /** @return (Closure(Model, string): ?string)|null */
+    public static function previewUrlResolver(): ?Closure
+    {
+        return static::$previewUrlResolver;
+    }
+
+    // -------------------------------------------------------------------------
     //  Panel
     // -------------------------------------------------------------------------
 
     /**
-     * The admin panel's route prefix, read from the registered default panel so
+     * The admin panel's route prefix, read from the panel the CmsPlugin sits on
+     * (else the registered default panel) so
      * frontend code (404 renderer, tenant-visibility middleware) shares the
      * value the app set via `$panel->path()`. Falls back to 'panel' when no
      * panel is registered (e.g. an unconfigured install).
@@ -662,10 +737,25 @@ class Cms
     public static function panelPath(): string
     {
         try {
-            return trim(Filament::getDefaultPanel()->getPath(), '/');
+            $panel = static::$panelId !== null ? Filament::getPanel(static::$panelId) : Filament::getDefaultPanel();
+
+            return trim($panel->getPath(), '/');
         } catch (NoDefaultPanelSetException) {
             return 'panel';
         }
+    }
+
+    /** The panel the content is administered in, when it is not the default one ({@see CmsPlugin}). */
+    protected static ?string $panelId = null;
+
+    public static function usePanel(?string $panelId): void
+    {
+        static::$panelId = $panelId;
+    }
+
+    public static function panelId(): ?string
+    {
+        return static::$panelId;
     }
 
     // -------------------------------------------------------------------------
@@ -680,6 +770,10 @@ class Cms
     {
         static::$contentModel = null;
         static::$tenantModel = null;
+        static::$tenantResolver = null;
+        static::$frontendUrlResolver = null;
+        static::$previewUrlResolver = null;
+        static::$panelId = null;
         static::$userModel = null;
         static::$fragmentModel = null;
         static::$resourceBase = null;

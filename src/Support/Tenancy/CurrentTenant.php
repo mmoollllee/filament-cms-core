@@ -2,6 +2,7 @@
 
 namespace Mmoollllee\Cms\Support\Tenancy;
 
+use Mmoollllee\Cms\Cms;
 use Mmoollllee\Cms\Contracts\Tenant;
 
 /**
@@ -21,9 +22,20 @@ class CurrentTenant
         $this->tenant = $tenant;
     }
 
+    /**
+     * The tenant set for this request, else what the host app's resolver answers
+     * ({@see Cms::resolveTenantUsing()}). Asked fresh each time: a panel request
+     * may switch tenants, and the resolver is the host's cheap lookup.
+     */
     public function get(): ?Tenant
     {
-        return $this->tenant;
+        if ($this->tenant !== null) {
+            return $this->tenant;
+        }
+
+        $tenant = Cms::tenantResolver()?->__invoke();
+
+        return $tenant instanceof Tenant ? $tenant : null;
     }
 
     public function forget(): void

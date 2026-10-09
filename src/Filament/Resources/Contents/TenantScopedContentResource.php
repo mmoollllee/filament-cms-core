@@ -1028,7 +1028,7 @@ abstract class TenantScopedContentResource extends Resource
             return $query->whereRaw('1 = 0');
         }
 
-        $query->whereBelongsTo($tenant);
+        $query->whereBelongsTo($tenant, 'tenant');
 
         $contentTypes = static::getContentTypes();
 
@@ -1068,7 +1068,7 @@ abstract class TenantScopedContentResource extends Resource
         }
 
         return Cms::contentModel()::query()
-            ->whereBelongsTo($tenant)
+            ->whereBelongsTo($tenant, 'tenant')
             ->find($requestedParentId);
     }
 
@@ -1346,7 +1346,7 @@ abstract class TenantScopedContentResource extends Resource
         }
 
         $options = Cms::contentModel()::query()
-            ->whereBelongsTo($tenant)
+            ->whereBelongsTo($tenant, 'tenant')
             ->whereIn('content_type', $allowedParentTypes)
             ->orderBy('title')
             ->pluck('title', 'id')
@@ -1371,7 +1371,7 @@ abstract class TenantScopedContentResource extends Resource
     protected static function selfAndDescendantIds(Tenant $tenant, int $recordId): array
     {
         $parents = Cms::contentModel()::query()
-            ->whereBelongsTo($tenant)
+            ->whereBelongsTo($tenant, 'tenant')
             ->whereNotNull('parent_id')
             ->pluck('parent_id', 'id')
             ->all();
@@ -2089,7 +2089,7 @@ abstract class TenantScopedContentResource extends Resource
         }
 
         $parent = Cms::contentModel()::query()
-            ->whereBelongsTo($tenant)
+            ->whereBelongsTo($tenant, 'tenant')
             ->find($requestedParentId);
 
         if (! $parent instanceof Content) {

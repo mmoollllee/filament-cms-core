@@ -3,6 +3,8 @@
 namespace Mmoollllee\Cms\Support\Content;
 
 use Illuminate\Support\Facades\Route;
+use Mmoollllee\Cms\Cms;
+use Mmoollllee\Cms\Support\Tenancy\CurrentTenant;
 
 /**
  * Builds absolute frontend URLs from content paths via the app's catch-all
@@ -29,7 +31,16 @@ class FrontendUrl
      */
     public static function forPath(?string $path, array $query = []): ?string
     {
-        if ($path === null || ! Route::has('content.show')) {
+        if ($path === null) {
+            return null;
+        }
+
+        // A host app maps paths to its own frontend ({@see Cms::resolveFrontendUrlUsing()}).
+        if (($resolver = Cms::frontendUrlResolver()) !== null) {
+            return $resolver('/'.ltrim($path, '/'), $query, app(CurrentTenant::class)->get());
+        }
+
+        if (! Route::has('content.show')) {
             return null;
         }
 

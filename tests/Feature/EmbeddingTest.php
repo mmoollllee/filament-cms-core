@@ -1,0 +1,143 @@
+<?php
+
+/*
+ * The content engine inside a host app that owns its tenancy, users, panels,
+ * policies and frontend — no site layer installed (workbench/). Everything the
+ * site layer would answer, the host answers through the engine's seams.
+ */
+
+use Filament\Actions\Testing\TestAction;
+use Filament\Facades\Filament;
+use Filament\Forms\Components\RichEditor;
+use Filament\Schemas\Components\Tabs;
+use Filament\Schemas\Schema;
+use Illuminate\Support\Facades\Cache;
+use Livewire\Livewire;
+use Mmoollllee\Cms\Cms;
+use Mmoollllee\Cms\Contracts\AddressReservations;
+use Mmoollllee\Cms\Filament\Resources\Contents\Pages\CreateContent;
+use Mmoollllee\Cms\Filament\Resources\Contents\Pages\EditContent;
+use Mmoollllee\Cms\Filament\Resources\Contents\Pages\ListContents;
+use Mmoollllee\Cms\Support\CacheKeys;
+use Mmoollllee\Cms\Support\Content\Blocks\text\TextBlock;
+use Mmoollllee\Cms\Support\Routing\NoAddressReservations;
+use Workbench\App\Models\Page;
+use Workbench\App\Models\Project;
+use Workbench\App\Models\User;
+
+it('leaves the host its default panel and administers content in the panel of the plugin', function () {
+    expect(Filament::getDefaultPanel()->getId())->toBe('admin')
+        ->and(Cms::panelPath())->toBe('projects')
+        ->and(app(AddressReservations::class))->toBeInstanceOf(NoAddressReservations::class);
+});
+
+it('lists the pages of the member\'s project only', function () {
+    [, $project] = signInToProject();
+    $own = Page::query()->create(['tenant_id' => $project->id, 'content_type' => 'default.page', 'title' => 'Projektinfo', 'path' => '/projektinfo']);
+    $other = Page::query()->create(['tenant_id' => Project::query()->create(['name' => 'Andere'])->id, 'content_type' => 'default.page', 'title' => 'Fremd', 'path' => '/fremd']);
+
+    Livewire::test(ListContents::class)
+        ->assertCanSeeTableRecords([$own])
+        ->assertCanNotSeeTableRecords([$other]);
+});
+
+it('creates a page in the project the panel is on', function () {
+    [, $project] = signInToProject();
+
+    Livewire::test(CreateContent::class)
+        ->fillForm(['content_type' => 'default.page', 'title' => 'Projektinfo', 'path' => '/projektinfo'])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    expect(Page::query()->sole()->only(['tenant_id', 'path']))->toBe(['tenant_id' => $project->id, 'path' => '/projektinfo']);
+});
+
+it('does not open a page of another project', function () {
+    signInToProject();
+    $foreign = Page::query()->create(['tenant_id' => Project::query()->create(['name' => 'Andere'])->id, 'content_type' => 'default.page', 'title' => 'Fremd', 'path' => '/fremd']);
+
+    Livewire::test(EditContent::class, ['record' => $foreign->getRouteKey()])
+        ->assertNotFound();
+});
+
+it('lets the host decide who may see a project\'s unpublished content', function (bool $staff, bool $member, bool $mayEdit) {
+    $project = Project::query()->create(['name' => 'Baustelle Ulm']);
+    $user = User::query()->create(['name' => 'U', 'email' => uniqid().'@example.test', 'password' => 'x', 'is_staff' => $staff]);
+
+    if ($member) {
+        $project->members()->attach($user);
+    }
+
+    expect(Cms::mayEditContentOf($project, $user))->toBe($mayEdit);
+})->with([
+    'member' => [false, true, true],
+    'staff' => [true, false, true],
+    'neither' => [false, false, false],
+]);
+
+it('offers the HTML tab to whom the host lets edit HTML', function (bool $staff, string $component) {
+    signInToProject(staff: $staff);
+
+    $editor = (new class extends TextBlock
+    {
+        public static function editorComponent(): object
+        {
+            return static::richEditorWithSource();
+        }
+    })::editorComponent();
+
+    expect($editor)->toBeInstanceOf($component);
+})->with([
+    'staff' => [true, Tabs::class],
+    'member' => [false, RichEditor::class],
+]);
+
+it('applies the engine\'s editor to the RichEditors of its own panel only', function (string $panel, bool $configured) {
+    signInToProject();
+    $livewire = Livewire::test(ListContents::class)->instance();
+    Filament::setCurrentPanel(Filament::getPanel($panel));
+
+    $toolbar = collect(RichEditor::make('body')->container(Schema::make($livewire))->getToolbarButtons())->flatten();
+
+    expect($toolbar->contains('linkPicker'))->toBe($configured);
+})->with([
+    'the project panel' => ['projects', true],
+    'the host\'s own panel' => ['admin', false],
+]);
+
+it('keeps the source view to whom the host lets edit HTML', function (bool $staff) {
+    signInToProject(staff: $staff);
+    $livewire = Livewire::test(ListContents::class)->instance();
+
+    $toolbar = collect(RichEditor::make('body')->container(Schema::make($livewire))->getToolbarButtons())->flatten();
+
+    expect($toolbar->contains('sourceCode'))->toBe($staff);
+})->with(['staff' => [true], 'member' => [false]]);
+
+it('links a page to the frontend the host names', function () {
+    [, $project] = signInToProject();
+    $page = Page::query()->create(['tenant_id' => $project->id, 'content_type' => 'default.page', 'title' => 'Projektinfo', 'path' => '/projektinfo']);
+
+    Livewire::test(ListContents::class)
+        ->assertActionHasUrl(TestAction::make('open')->table($page), 'https://ulm.example/projektinfo');
+});
+
+it('opens the preview the host builds', function () {
+    [, $project] = signInToProject();
+    $page = Page::query()->create(['tenant_id' => $project->id, 'content_type' => 'default.page', 'title' => 'Projektinfo', 'path' => '/projektinfo']);
+
+    $page_ = Livewire::test(EditContent::class, ['record' => $page->getRouteKey()])->instance();
+    $previewUrl = (fn (): ?string => $this->previewUrl())->call($page_);
+
+    expect($previewUrl)->toBe('https://preview.example/projektinfo?page='.$page->id);
+});
+
+it('drops the cached page when it changes', function () {
+    [, $project] = signInToProject();
+    $page = Page::query()->create(['tenant_id' => $project->id, 'content_type' => 'default.page', 'title' => 'Projektinfo', 'path' => '/projektinfo']);
+    Cache::forever(CacheKeys::content($project->id, '/projektinfo'), 'stale');
+
+    $page->update(['title' => 'Projektinformationen']);
+
+    expect(Cache::has(CacheKeys::content($project->id, '/projektinfo')))->toBeFalse();
+});

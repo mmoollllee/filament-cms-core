@@ -5,6 +5,7 @@ namespace Mmoollllee\Cms;
 use Filament\Resources\Events\RecordCreated;
 use Filament\Resources\Events\RecordUpdated;
 use Filament\Support\Facades\FilamentAsset;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
@@ -20,6 +21,7 @@ use Mmoollllee\Cms\Sites\SiteExtensionRegistry;
 use Mmoollllee\Cms\Support\Assets\ContentVersionedCss;
 use Mmoollllee\Cms\Support\Assets\ContentVersionedJs;
 use Mmoollllee\Cms\Support\Content\Blocks\BuilderBlockRegistry;
+use Mmoollllee\Cms\Support\Content\ContentCaches;
 use Mmoollllee\Cms\Support\Content\LayoutPresetResolver;
 use Mmoollllee\Cms\Support\Content\PathConflicts;
 use Mmoollllee\Cms\Support\Content\PathGenerator;
@@ -201,6 +203,16 @@ class CmsCoreServiceProvider extends ServiceProvider
             // CSS is Tailwind source and would need a custom theme build).
             ContentVersionedCss::make('filament-cms-versionable', __DIR__.'/../resources/css/versionable.css'),
         ], package: 'mmoollllee/filament-cms');
+
+        // Content edits are live at once: the engine's path, section and sitemap
+        // caches are kept for ever and dropped on every saved/deleted row. The
+        // registered content model is unset until the app calls Cms::use*Model();
+        // skip on an unconfigured install so boot() doesn't fatal.
+        if (Cms::modelsConfigured()) {
+            $content = Cms::contentModel();
+            $content::saved(fn (Model $record) => ContentCaches::forgetFor($record));
+            $content::deleted(fn (Model $record) => ContentCaches::forgetFor($record));
+        }
 
         // Editorial locking reads its timeout from the vendor config, NOT from
         // the plugin: HasLocks::getLockTimeout() consults

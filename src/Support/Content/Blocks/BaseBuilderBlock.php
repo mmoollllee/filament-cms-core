@@ -11,13 +11,15 @@ use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
-use Illuminate\Support\Js;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Js;
+use Mmoollllee\Cms\Cms;
 use Mmoollllee\Cms\Contracts\Tenant;
 use Mmoollllee\Cms\Filament\Forms\MediaField;
 use Mmoollllee\Cms\Filament\RichEditor\Blocks\ButtonGroupBlock;
@@ -34,7 +36,8 @@ abstract class BaseBuilderBlock implements BuilderBlock
     }
 
     /**
-     * RichEditor with an HTML source tab for raw editing.
+     * RichEditor with an HTML source tab for raw editing — for users the Gate
+     * lets edit HTML ({@see Cms::ABILITY_EDIT_HTML}); everyone else gets the editor.
      *
      * Uses two state keys because TipTap internally stores JSON, not HTML:
      * - `$name` (e.g. 'content'): the persisted HTML field shown in the HTML tab
@@ -48,8 +51,24 @@ abstract class BaseBuilderBlock implements BuilderBlock
      * stays a real Tabs component: both fields must remain in the form, since a
      * hidden field is not saved and the HTML tab holds the persisted value.
      */
-    protected static function richEditorWithSource(string $name = 'content'): Tabs
+    protected static function richEditorWithSource(string $name = 'content'): Tabs|RichEditor
     {
+        // Without the HTML ability (Cms::ABILITY_EDIT_HTML) the editor alone, writing
+        // the persisted field itself. The tab is a convenience, not a safeguard: the
+        // stored HTML is re-parsed by TipTap on render either way (RichText).
+        if (! Gate::allows(Cms::ABILITY_EDIT_HTML)) {
+            return RichEditor::make($name)
+                ->hiddenLabel()
+                ->customBlocks([
+                    ButtonGroupBlock::class,
+                    NavigationCardGroupBlock::class,
+                ])
+                // Stored TipTap JSON (e.g. seeded custom-block content) is
+                // converted to editor HTML — the editor requires a string.
+                ->formatStateUsing(fn (mixed $state): ?string => RichText::editorHtml($state))
+                ->columnSpanFull();
+        }
+
         $editorKey = "_{$name}_editor";
 
         return Tabs::make('editor')

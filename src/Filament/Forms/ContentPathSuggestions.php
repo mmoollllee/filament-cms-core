@@ -160,7 +160,7 @@ final class ContentPathSuggestions
         }
 
         return Cms::contentModel()::query()
-            ->whereBelongsTo($tenant)
+            ->whereBelongsTo($tenant, 'tenant')
             ->whereNotNull('path')
             ->where('path', '!=', '')
             ->where(function ($query) use ($search): void {

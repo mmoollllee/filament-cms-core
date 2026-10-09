@@ -107,7 +107,7 @@ trait HasPublishingStatus
      */
     public function scopeVisibleTo(Builder $query, Tenant $tenant, ?Authenticatable $user = null): Builder
     {
-        $query->whereBelongsTo($tenant);
+        $query->whereBelongsTo($tenant, 'tenant');
 
         // active() is the cheap check — short-circuit before the membership query.
         if (app(PreviewMode::class)->active() && Cms::mayEditContentOf($tenant, $user)) {

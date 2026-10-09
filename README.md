@@ -15,10 +15,9 @@ preview, versions, editorial locking, fragments and the media integration.
 - **Sites on filament-cms** get it through that package, which adds the site layer:
   tenant-by-host, memberships and invitations, the admin panel, redirects and 404
   handling, menus, the site shell and its views. Nothing to do here.
-- **Apps with their own tenancy and panels** require this package alone. Embedding
-  without the site layer is still being made clean (plugin, tenant and URL hooks,
-  abilities instead of roles) — see the roadmap in nest.kuckuck.cam,
-  `docs/roadmap/filament-cms-core.md`.
+- **Apps with their own tenancy and panels** require this package alone and answer what
+  the site layer would — see *Embedding* below. `workbench/` is such an app: projects with
+  tenancy by id, a default panel of its own and the engine in a second panel.
 
 ## Installation
 
@@ -40,6 +39,38 @@ ones the engine's own dependencies need. `awcodes/richer-editor` comes from Fila
 plugin registry and needs an `auth.json` with filamentphp.com credentials.
 
 The schema ships publish-only: `php artisan vendor:publish --tag=cms-migrations`.
+
+## Embedding
+
+A host app registers its models and answers the engine's questions in a service
+provider's `register()`, before its panels are built:
+
+```php
+Cms::useContentModel(Page::class);   // on the engine's `contents` table, with its traits
+Cms::useTenantModel(Project::class); // implements Contracts\Tenant: hasUser(); `site_key` may be an accessor
+Cms::useUserModel(User::class);
+
+Cms::resolveTenantUsing(fn () => Filament::getTenant());          // panel and frontend alike
+Cms::resolveFrontendUrlUsing(fn (string $path, array $query, ?Tenant $tenant) => …);
+Cms::resolvePreviewUrlUsing(fn (Model $record, string $path) => …); // e.g. a signed URL
+```
+
+Then it authorizes: a policy for its content model (the engine registers none), and the
+abilities the engine asks — `Cms::ABILITY_ADMINISTER_ALL` (see every tenant's unpublished
+content), `Cms::ABILITY_MANAGE_LAYOUT_PRESETS`, `Cms::ABILITY_EDIT_HTML` (the blocks' HTML tab
+and the source view). An undefined ability is refused.
+
+The panel takes the engine as a plugin; the content belongs to its tenant through `tenant()`:
+
+```php
+$panel
+    ->tenant(Project::class, ownershipRelationship: 'tenant')
+    ->plugin(CmsPlugin::make()); // ->richEditor(false) keeps the engine's editor off this panel
+```
+
+What the engine leaves alone unless asked: the default panel, the media library's pipeline
+(`Cms::useMediaPipeline()`), the versionable config, tenant access and redirects
+(`AddressReservations` holds no address until a site layer binds one).
 
 ## Assets
 

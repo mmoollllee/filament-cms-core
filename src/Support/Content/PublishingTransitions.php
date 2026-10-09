@@ -28,8 +28,8 @@ class PublishingTransitions
         // SQL MIN on the datetime columns; `Y-m-d H:i:s` strings compare
         // chronologically, so collect()->min() picks the earlier boundary.
         $next = collect([
-            $model::query()->whereBelongsTo($tenant)->where('publish_from', '>', now())->min('publish_from'),
-            $model::query()->whereBelongsTo($tenant)->where('publish_until', '>', now())->min('publish_until'),
+            $model::query()->whereBelongsTo($tenant, 'tenant')->where('publish_from', '>', now())->min('publish_from'),
+            $model::query()->whereBelongsTo($tenant, 'tenant')->where('publish_until', '>', now())->min('publish_until'),
         ])->filter()->min();
 
         return $next === null ? null : Carbon::parse($next);

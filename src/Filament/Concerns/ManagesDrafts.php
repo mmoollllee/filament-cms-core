@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Js;
 use Livewire\Attributes\Locked;
 use Mansoor\FilamentVersionable\Page\RevisionsAction;
+use Mmoollllee\Cms\Cms;
 use Mmoollllee\Cms\Concerns\HasDraft;
 use Mmoollllee\Cms\Filament\Support\UnsavedChanges;
 use Mmoollllee\Cms\Support\Content\FrontendUrl;
@@ -574,6 +575,15 @@ trait ManagesDrafts
 
     protected function previewUrl(): ?string
     {
+        // A host app opens its own preview, e.g. a signed URL on another host
+        // ({@see Cms::resolvePreviewUrlUsing()}).
+        $resolver = Cms::previewUrlResolver();
+        $record = method_exists($this, 'getRecord') ? $this->getRecord() : null;
+
+        if ($resolver !== null && $record instanceof Model) {
+            return $resolver($record, $this->previewPath());
+        }
+
         // Same URL builder as the "Öffnen" affordances ({@see FrontendUrl}), so
         // preview and public link can never diverge on how a path becomes a URL.
         return FrontendUrl::forPath($this->previewPath(), $this->previewQuery());

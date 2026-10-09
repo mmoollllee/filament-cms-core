@@ -9,6 +9,8 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Gate;
+use Mmoollllee\Cms\Cms;
 use Mmoollllee\Cms\Filament\Resources\LayoutPresets\Pages\CreateLayoutPreset;
 use Mmoollllee\Cms\Filament\Resources\LayoutPresets\Pages\EditLayoutPreset;
 use Mmoollllee\Cms\Filament\Resources\LayoutPresets\Pages\ListLayoutPresets;
@@ -62,7 +64,7 @@ class LayoutPresetResource extends Resource
      */
     public static function canAccess(): bool
     {
-        return (bool) auth()->user()?->isSuperadmin();
+        return Gate::allows(Cms::ABILITY_MANAGE_LAYOUT_PRESETS);
     }
 
     public static function shouldRegisterNavigation(): bool

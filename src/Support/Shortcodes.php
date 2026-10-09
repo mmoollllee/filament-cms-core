@@ -4,6 +4,7 @@ namespace Mmoollllee\Cms\Support;
 
 use Closure;
 use Illuminate\Support\HtmlString;
+use Mmoollllee\Cms\Contracts\HasSiteSettings;
 use Mmoollllee\Cms\Support\Tenancy\CurrentTenant;
 
 /**
@@ -228,7 +229,7 @@ class Shortcodes
         $values = [];
 
         foreach (static::SETTING_KEYS as $key) {
-            $values[$key] = fn (): string => app(CurrentTenant::class)->get()?->resolvedSiteSetting($key) ?? '';
+            $values[$key] = fn (): string => (string) (static::siteSetting($key) ?? '');
         }
 
         $values['contact_address'] = static::contactAddressHtml(...);
@@ -241,16 +242,10 @@ class Shortcodes
      */
     protected static function contactAddressHtml(): HtmlString
     {
-        $tenant = app(CurrentTenant::class)->get();
-
-        if (! $tenant) {
-            return new HtmlString('');
-        }
-
-        $companyName = $tenant->resolvedSiteSetting('company_name');
-        $street = $tenant->resolvedSiteSetting('street');
-        $postalCode = $tenant->resolvedSiteSetting('postal_code');
-        $city = $tenant->resolvedSiteSetting('city');
+        $companyName = static::siteSetting('company_name');
+        $street = static::siteSetting('street');
+        $postalCode = static::siteSetting('postal_code');
+        $city = static::siteSetting('city');
 
         if (blank($street) || blank($postalCode) || blank($city)) {
             return new HtmlString('');
@@ -266,6 +261,17 @@ class Shortcodes
         return new HtmlString(implode('<br>', $lines));
     }
 
+    /**
+     * A setting of the current tenant, or null when there is none or the tenant
+     * keeps no settings (a host without the site layer).
+     */
+    protected static function siteSetting(string $key): mixed
+    {
+        $tenant = app(CurrentTenant::class)->get();
+
+        return $tenant instanceof HasSiteSettings ? $tenant->resolvedSiteSetting($key) : null;
+    }
+
     protected static function registerDefaults(): void
     {
         static::register('logo', function (array $attrs): string {
@@ -274,7 +280,7 @@ class Shortcodes
 
         foreach (static::SETTING_KEYS as $key) {
             static::register($key, function () use ($key): string {
-                return e(app(CurrentTenant::class)->get()?->resolvedSiteSetting($key) ?? '');
+                return e(static::siteSetting($key) ?? '');
             });
         }
 

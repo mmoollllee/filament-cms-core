@@ -7,7 +7,6 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Mmoollllee\Cms\Cms;
 use Mmoollllee\Cms\Contracts\Tenant;
-use Mmoollllee\Cms\Contracts\User;
 use Mmoollllee\Cms\Sites\Notice\Blueprint;
 
 /**
@@ -36,7 +35,7 @@ class Notices
         }
 
         return Cms::contentModel()::query()
-            ->visibleTo($tenant, $user instanceof User ? $user : null)
+            ->visibleTo($tenant, $user)
             ->ofType(Blueprint::KEY)
             ->previewFocusFirst()
             ->orderByDesc('publish_from')

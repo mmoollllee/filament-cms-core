@@ -7,7 +7,6 @@ use Livewire\Livewire;
 use Mmoollllee\Cms\Cms;
 use Mmoollllee\Cms\Concerns\Content\HasPublishingStatus;
 use Mmoollllee\Cms\Contracts\Tenant;
-use Mmoollllee\Cms\Contracts\User;
 
 /**
  * Request-scoped "Vorschau" state: whether the current frontend request renders
@@ -73,7 +72,7 @@ class PreviewMode
 
         $user = $request->user();
 
-        if (! $user instanceof User || ! ($user->isSuperadmin() || $tenant->hasUser($user))) {
+        if (! Cms::mayEditContentOf($tenant, $user)) {
             return;
         }
 

@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Gate;
 use Mmoollllee\Cms\Cms;
 use Mmoollllee\Cms\Contracts\Tenant;
 use Mmoollllee\Cms\Database\Factories\LayoutPresetFactory;
@@ -119,9 +120,9 @@ class LayoutPreset extends Model
                 ->mapWithKeys(fn (self $p): array => [$p->id => static::formatOption($p)])
                 ->all());
 
-        // Presets are a shared, superadmin-managed resource: only superadmins may CREATE them
-        // (inline quick-create), everyone else can only pick from the existing shared set.
-        if (auth()->user()?->isSuperadmin()) {
+        // Presets are a shared resource: only who may manage them CREATES them (inline
+        // quick-create; the site layer: superadmins), everyone else picks from the shared set.
+        if (Gate::allows(Cms::ABILITY_MANAGE_LAYOUT_PRESETS)) {
             $field
                 ->createOptionForm([
                     TextInput::make('title')

@@ -4,6 +4,10 @@ namespace Mmoollllee\Cms;
 
 use Filament\Exceptions\NoDefaultPanelSetException;
 use Filament\Facades\Filament;
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Gate;
+use Mmoollllee\Cms\Contracts\Tenant;
 use Mmoollllee\Cms\Filament\Resources\Contents\CatchAllContentResource;
 use Mmoollllee\Cms\Filament\Resources\Contents\TenantScopedContentResource;
 use Mmoollllee\Cms\Sites\Notice\Blueprint as NoticeBlueprint;
@@ -39,6 +43,35 @@ use RuntimeException;
  */
 class Cms
 {
+    // -------------------------------------------------------------------------
+    //  Abilities — what the engine asks the host app's Gate instead of roles.
+    //  The site layer defines them from its roles; a host with its own access
+    //  model defines them from that. An undefined ability is refused.
+    // -------------------------------------------------------------------------
+
+    /** Administer every tenant's content, not only that of tenants one belongs to. */
+    public const ABILITY_ADMINISTER_ALL = 'cms.administer-all-sites';
+
+    /** Create and edit the shared layout presets. */
+    public const ABILITY_MANAGE_LAYOUT_PRESETS = 'cms.manage-layout-presets';
+
+    /**
+     * Whether the user may see a tenant's unpublished content (preview) and edit
+     * it: a member of the tenant, or someone allowed to administer every tenant.
+     *
+     * Only a user of the registered user model counts — an account of another
+     * guard is no CMS user, and its id could name somebody else's membership.
+     */
+    public static function mayEditContentOf(Tenant $tenant, ?Authenticatable $user): bool
+    {
+        if (! $user instanceof Model || ! is_a($user, static::userModel())) {
+            return false;
+        }
+
+        return Gate::forUser($user)->allows(self::ABILITY_ADMINISTER_ALL)
+            || $tenant->hasUser($user);
+    }
+
     // -------------------------------------------------------------------------
     //  Models — concrete Eloquent classes the engine resolves at runtime
     //  (they implement the Mmoollllee\Cms\Contracts\* interfaces).
@@ -423,6 +456,8 @@ class Cms
 
     protected static bool $mediaLibraryDisabled = false;
 
+    protected static bool $mediaPipeline = false;
+
     /** @var class-string|null */
     protected static ?string $mediaDriver = null;
 
@@ -441,6 +476,22 @@ class Cms
     public static function disableMediaLibrary(bool $disabled = true): void
     {
         static::$mediaLibraryDisabled = $disabled;
+    }
+
+    /**
+     * Let the engine shape the media library's pipeline: thumbnails through
+     * CmsMediaLibraryItemImageGenerator, derivatives without camera metadata,
+     * blurred placeholders. The bindings are app-wide, so a host with a pipeline
+     * of its own leaves this off; the site layer turns it on.
+     */
+    public static function useMediaPipeline(bool $enabled = true): void
+    {
+        static::$mediaPipeline = $enabled;
+    }
+
+    public static function usesMediaPipeline(): bool
+    {
+        return static::$mediaPipeline;
     }
 
     public static function mediaLibraryDisabled(): bool
@@ -645,6 +696,7 @@ class Cms
         static::$notices = false;
         static::$footerTagline = null;
         static::$mediaLibraryDisabled = false;
+        static::$mediaPipeline = false;
         static::$mediaDriver = null;
         static::$mediaItemModel = null;
         static::$mediaDisk = null;

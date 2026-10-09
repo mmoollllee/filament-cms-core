@@ -2,9 +2,10 @@
 
 namespace Mmoollllee\Cms\Concerns\Content;
 
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
+use Mmoollllee\Cms\Cms;
 use Mmoollllee\Cms\Contracts\Tenant;
-use Mmoollllee\Cms\Contracts\User;
 use Mmoollllee\Cms\Enums\ContentStatus;
 use Mmoollllee\Cms\Enums\ContentVisibility;
 use Mmoollllee\Cms\Support\Preview\PreviewMode;
@@ -104,12 +105,12 @@ trait HasPublishingStatus
      * existing `members` rows must keep their only real semantics: hidden
      * outside the preview.
      */
-    public function scopeVisibleTo(Builder $query, Tenant $tenant, ?User $user = null): Builder
+    public function scopeVisibleTo(Builder $query, Tenant $tenant, ?Authenticatable $user = null): Builder
     {
         $query->whereBelongsTo($tenant);
 
         // active() is the cheap check — short-circuit before the membership query.
-        if (app(PreviewMode::class)->active() && ($user?->isSuperadmin() || $tenant->hasUser($user))) {
+        if (app(PreviewMode::class)->active() && Cms::mayEditContentOf($tenant, $user)) {
             return $query;
         }
 

@@ -7,21 +7,14 @@ use Filament\Resources\Events\RecordUpdated;
 use Filament\Support\Facades\FilamentAsset;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use Mmoollllee\Cms\Console\Commands\CheckContentPathsCommand;
 use Mmoollllee\Cms\Console\Commands\MediaPlaceholdersCommand;
 use Mmoollllee\Cms\Console\Commands\MediaPruneCommand;
 use Mmoollllee\Cms\Console\Commands\MediaStripMetadataCommand;
 use Mmoollllee\Cms\Contracts\AddressReservations;
-use Mmoollllee\Cms\Contracts\Tenant;
-use Mmoollllee\Cms\Contracts\User;
-use Mmoollllee\Cms\Enums\TenantUserRole;
 use Mmoollllee\Cms\Filament\Concerns\ManagesDrafts;
 use Mmoollllee\Cms\Filament\Resources\Contents\TenantScopedContentResource;
-use Mmoollllee\Cms\Policies\ContentPolicy;
-use Mmoollllee\Cms\Policies\MediaFolderPolicy;
-use Mmoollllee\Cms\Policies\MediaItemPolicy;
 use Mmoollllee\Cms\Sites\ContentBlueprintRegistry;
 use Mmoollllee\Cms\Sites\SiteExtensionRegistry;
 use Mmoollllee\Cms\Support\Assets\ContentVersionedCss;
@@ -45,8 +38,6 @@ use Mmoollllee\Cms\Support\Tenancy\CurrentTenant;
 use Mmoollllee\Cms\Tiptap\Marks\LinkPicker;
 use Mmoollllee\Cms\View\Components\LinkSuggestionsWrapper;
 use RalphJSmit\Filament\MediaLibrary\ImageGenerators\MediaLibraryItemImageGenerator;
-use RalphJSmit\Filament\MediaLibrary\Models\MediaLibraryFolder;
-use RalphJSmit\Filament\MediaLibrary\Models\MediaLibraryItem;
 use Spatie\MediaLibrary\MediaCollections\Filesystem as MediaFilesystem;
 use Spatie\MediaLibrary\ResponsiveImages\TinyPlaceholderGenerator\Blurred;
 use Spatie\MediaLibrary\ResponsiveImages\TinyPlaceholderGenerator\TinyPlaceholderGenerator;
@@ -211,24 +202,6 @@ class CmsCoreServiceProvider extends ServiceProvider
             ContentVersionedCss::make('filament-cms-versionable', __DIR__.'/../resources/css/versionable.css'),
         ], package: 'mmoollllee/filament-cms');
 
-        // The policies and the versions wire the registered Content/User models,
-        // which are unset until the app calls Cms::use*Model(). Skip them on an
-        // unconfigured install so boot() doesn't fatal before the app is set up.
-        if (Cms::modelsConfigured()) {
-            Gate::policy(Cms::contentModel(), ContentPolicy::class);
-            $this->registerLockingGates();
-
-            // Versions record their author via versionable.user_model — point it
-            // at the registered user model (the packaged default assumes
-            // \App\Models\User, which the workbench/testbench doesn't have).
-            // Retention is env-driven via cms.versions.keep (HasVersions
-            // force-deletes pruned rows, so the cap actually frees storage).
-            config([
-                'versionable.user_model' => Cms::userModel(),
-                'versionable.keep_versions' => (int) config('cms.versions.keep', 50),
-            ]);
-        }
-
         // Editorial locking reads its timeout from the vendor config, NOT from
         // the plugin: HasLocks::getLockTimeout() consults
         // `filament-resource-lock.lock_timeout` directly, so a value set only
@@ -284,9 +257,11 @@ class CmsCoreServiceProvider extends ServiceProvider
     }
 
     /**
-     * Media-library plugin wiring (guarded by MediaLibrary::installed()):
-     * Gate policies for the vendor models (not auto-discovered) plus the
-     * legacy-import and disk-prune commands.
+     * Media-library plugin wiring (guarded by MediaLibrary::installed()): the
+     * pipeline bindings where the app asked for them (Cms::useMediaPipeline()),
+     * plus the placeholder, prune and metadata commands. Who may touch library
+     * items and folders is the app's to say — the site layer registers its
+     * policies, a host app keeps its own.
      *
      * Picker UX (upload button, dropzones, extended preview action) is NOT
      * wired here: it comes from the optional
@@ -296,9 +271,21 @@ class CmsCoreServiceProvider extends ServiceProvider
      */
     protected function registerMediaLibrary(): void
     {
-        Gate::policy(MediaLibraryItem::class, MediaItemPolicy::class);
-        Gate::policy(MediaLibraryFolder::class, MediaFolderPolicy::class);
+        if (Cms::usesMediaPipeline()) {
+            $this->registerMediaPipeline();
+        }
 
+        if ($this->app->runningInConsole()) {
+            $this->commands([
+                MediaPlaceholdersCommand::class,
+                MediaPruneCommand::class,
+                MediaStripMetadataCommand::class,
+            ]);
+        }
+    }
+
+    protected function registerMediaPipeline(): void
+    {
         // The driver resolves its thumbnail generator through the container
         // (`app(MediaLibraryItemImageGenerator::class)`), so swapping the
         // binding is what reaches every picker, table column and infolist at
@@ -318,40 +305,5 @@ class CmsCoreServiceProvider extends ServiceProvider
             config(['media-library.responsive_images.tiny_placeholder_generator' => BlurredPlaceholderGenerator::class]);
             $this->app->bind(TinyPlaceholderGenerator::class, BlurredPlaceholderGenerator::class);
         }
-
-        if ($this->app->runningInConsole()) {
-            $this->commands([
-                MediaPlaceholdersCommand::class,
-                MediaPruneCommand::class,
-                MediaStripMetadataCommand::class,
-            ]);
-        }
-    }
-
-    /**
-     * Authorization for editorial locking (blendbyte/filament-resource-lock,
-     * wired in the site layer's BasePanelProvider).
-     *
-     * - `cms.take-over-lock` decides who may seize a record another editor is
-     *   holding ("übernehmen" in the blocking modal): tenant admins, since an
-     *   editor stuck behind a colleague's forgotten tab needs someone able to
-     *   resolve it before the timeout.
-     * - `cms.manage-locks` guards the plugin's lock manager, which lists locks
-     *   ACROSS tenants (its model has no tenant scope) — superadmins only.
-     */
-    protected function registerLockingGates(): void
-    {
-        Gate::define('cms.take-over-lock', function (User $user): bool {
-            if ($user->isSuperadmin()) {
-                return true;
-            }
-
-            $tenant = app(CurrentTenant::class)->get();
-
-            return $tenant instanceof Tenant
-                && $user->tenantRole($tenant) === TenantUserRole::Admin;
-        });
-
-        Gate::define('cms.manage-locks', fn (User $user): bool => $user->isSuperadmin());
     }
 }

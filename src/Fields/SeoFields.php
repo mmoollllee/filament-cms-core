@@ -6,6 +6,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Utilities\Get;
+use Mmoollllee\Cms\Contracts\HasSeoDefaults;
 use Mmoollllee\Cms\Filament\Forms\MediaField;
 use Mmoollllee\Cms\Support\Tenancy\CurrentTenant;
 
@@ -24,6 +25,8 @@ class SeoFields extends FieldKit
     protected function fields(): array
     {
         $tenant = app(CurrentTenant::class)->get();
+        // The defaults the head falls back to, where the tenant knows them (the site layer's do).
+        $defaults = $tenant instanceof HasSeoDefaults ? $tenant : null;
 
         return [
             'seo_title' => TextInput::make('meta.seo_title')
@@ -31,14 +34,14 @@ class SeoFields extends FieldKit
                 ->maxLength(70)
                 // Placeholder is the frontend's actual title composition, live from the
                 // title field — same source (InheritsBranding) the layout renders with.
-                ->placeholder(fn (Get $get): ?string => $tenant?->frontendTitleForValues($get('title'), $get('path')))
+                ->placeholder(fn (Get $get): ?string => $defaults?->frontendTitleForValues($get('title'), $get('path')))
                 ->helperText('Überschreibt den Standard-Seitentitel in Suchergebnissen. Leer = Standard (siehe Platzhalter).'),
             'seo_description' => Textarea::make('meta.seo_description')
                 ->label('SEO-Beschreibung')
                 ->rows(2)
                 ->maxLength(200)
                 // Placeholder mirrors the tenant's default SEO description used on the frontend.
-                ->placeholder($tenant?->resolvedDefaultSeoDescription())
+                ->placeholder($defaults?->resolvedDefaultSeoDescription())
                 ->columnSpanFull(),
             'og_image' => MediaField::image(
                 'meta.og_image',

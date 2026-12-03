@@ -32,9 +32,11 @@ class SpamprotectHtml
         }
 
         // Constant for the whole document; resolving them per anchor meant an
-        // Umami::installed() probe plus two config reads for every link.
-        $phoneEvent = self::umamiEvent(Filami::phoneEvent(...));
-        $emailEvent = self::umamiEvent(Filami::emailEvent(...));
+        // Umami::installed() probe plus two config reads for every link. Closures
+        // rather than `Filami::phoneEvent(...)`: creating that callable loads the
+        // class, before umamiEvent() can tell that filami is not installed.
+        $phoneEvent = self::umamiEvent(fn (): string => Filami::phoneEvent());
+        $emailEvent = self::umamiEvent(fn (): string => Filami::emailEvent());
 
         libxml_use_internal_errors(true);
         $dom = new DOMDocument;

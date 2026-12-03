@@ -4,11 +4,11 @@
 ])
 
 @if (count($buttons))
-    <div class="btn-group btn-group-{{ e($alignment) }}">
+    <div class="btn-group btn-group-{{ $alignment }}">
         @foreach ($buttons as $button)
             @php
-                $variant = e($button['variant'] ?? 'primary');
-                $size = e($button['size'] ?? 'md');
+                $variant = $button['variant'] ?? 'primary';
+                $size = $button['size'] ?? 'md';
                 $classes = "btn btn-{$variant}";
                 if ($size !== 'md') {
                     $classes .= " btn-{$size}";
@@ -22,8 +22,8 @@
             <a class="{{ $classes }}"
                 href="{{ \Mmoollllee\Cms\Support\Content\PayloadLink::safeUrl($button['href'] ?? null) ?? '#' }}"
                 @if (! empty($button['wire_navigate'])) wire:navigate @endif
-                @if (filled($button['rel'] ?? null)) rel="{{ e($button['rel']) }}" @endif
-            >@if ($iconPosition === 'before' && $iconSvg){!! $iconSvg !!}@endif{{ e($button['label'] ?? '') }}@if ($iconPosition === 'after' && $iconSvg){!! $iconSvg !!}@endif</a>
+                @if (filled($button['rel'] ?? null)) rel="{{ $button['rel'] }}" @endif
+            >@if ($iconPosition === 'before' && $iconSvg){!! $iconSvg !!}@endif{{ $button['label'] ?? '' }}@if ($iconPosition === 'after' && $iconSvg){!! $iconSvg !!}@endif</a>
         @endforeach
     </div>
 @endif

@@ -12,6 +12,7 @@ use Illuminate\Support\ServiceProvider;
 use Mmoollllee\Cms\Console\Commands\CheckContentPathsCommand;
 use Mmoollllee\Cms\Console\Commands\MediaPlaceholdersCommand;
 use Mmoollllee\Cms\Console\Commands\MediaPruneCommand;
+use Mmoollllee\Cms\Console\Commands\MediaSecureCommand;
 use Mmoollllee\Cms\Console\Commands\MediaStripMetadataCommand;
 use Mmoollllee\Cms\Contracts\AddressReservations;
 use Mmoollllee\Cms\Contracts\Tenant;
@@ -19,6 +20,7 @@ use Mmoollllee\Cms\Contracts\User;
 use Mmoollllee\Cms\Enums\TenantUserRole;
 use Mmoollllee\Cms\Filament\Concerns\ManagesDrafts;
 use Mmoollllee\Cms\Filament\Resources\Contents\TenantScopedContentResource;
+use Mmoollllee\Cms\Filament\Support\MediaDeleteActions;
 use Mmoollllee\Cms\Policies\ContentPolicy;
 use Mmoollllee\Cms\Policies\MediaFolderPolicy;
 use Mmoollllee\Cms\Policies\MediaItemPolicy;
@@ -34,20 +36,28 @@ use Mmoollllee\Cms\Support\Content\TemplateResolver;
 use Mmoollllee\Cms\Support\Locking\Locks;
 use Mmoollllee\Cms\Support\Media\BlurredPlaceholderGenerator;
 use Mmoollllee\Cms\Support\Media\CmsMediaLibraryItemImageGenerator;
+use Mmoollllee\Cms\Support\Media\LibraryVideos;
+use Mmoollllee\Cms\Support\Media\MediaDeletionGuard;
 use Mmoollllee\Cms\Support\Media\MediaFolders;
 use Mmoollllee\Cms\Support\Media\MediaLibrary;
+use Mmoollllee\Cms\Support\Media\MediaReferences;
 use Mmoollllee\Cms\Support\Media\MediaUrlResolver;
 use Mmoollllee\Cms\Support\Media\MetadataFreeFilesystem;
+use Mmoollllee\Cms\Support\Media\PrivateMediaPaths;
+use Mmoollllee\Cms\Support\Media\UploadLimits;
 use Mmoollllee\Cms\Support\Preview\PreviewMode;
 use Mmoollllee\Cms\Support\Routing\NoAddressReservations;
 use Mmoollllee\Cms\Support\Routing\PathNormalizer;
 use Mmoollllee\Cms\Support\Tenancy\CurrentTenant;
+use Mmoollllee\Cms\Support\TenantCache;
 use Mmoollllee\Cms\Tiptap\Marks\LinkPicker;
 use Mmoollllee\Cms\View\Components\LinkSuggestionsWrapper;
 use RalphJSmit\Filament\MediaLibrary\ImageGenerators\MediaLibraryItemImageGenerator;
 use RalphJSmit\Filament\MediaLibrary\Models\MediaLibraryFolder;
 use RalphJSmit\Filament\MediaLibrary\Models\MediaLibraryItem;
+use Spatie\MediaLibrary\MediaCollections\Events\MediaHasBeenAddedEvent;
 use Spatie\MediaLibrary\MediaCollections\Filesystem as MediaFilesystem;
+use Spatie\MediaLibrary\MediaCollections\Models\Media;
 use Spatie\MediaLibrary\ResponsiveImages\TinyPlaceholderGenerator\Blurred;
 use Spatie\MediaLibrary\ResponsiveImages\TinyPlaceholderGenerator\TinyPlaceholderGenerator;
 use Tiptap\Marks\Link;
@@ -55,7 +65,10 @@ use Tiptap\Marks\Link;
 /**
  * Boots the content engine (filament-cms-core): the registries and resolvers,
  * the block builder and its views, the RichEditor stack, drafts, versions,
- * locking and the media integration.
+ * locking and the media integration. The cached registries are singletons,
+ * request state (the resolved tenant, the request's collision answers and
+ * preset cache, the tenant cache generations) scoped bindings — shared within
+ * a request or job, flushed between them.
  *
  * Everything that decides what a tenant is — host resolution, branding,
  * memberships, the panel, redirects, menus, the site shell — is booted by the
@@ -63,28 +76,38 @@ use Tiptap\Marks\Link;
  */
 class CmsCoreServiceProvider extends ServiceProvider
 {
+    /** The deepest Livewire property path the editor needs: rich text in a section's blocks (see boot()). */
+    public const LIVEWIRE_NESTING_DEPTH = 40;
+
     public function register(): void
     {
         $this->mergeConfigFrom(__DIR__.'/../config/cms-core.php', 'cms');
 
-        $this->app->singleton(CurrentTenant::class);
+        // Request state is bound scoped(), not singleton(): Octane flushes scoped
+        // bindings before every request and the queue worker before every job, so
+        // none of it can carry one request's tenant — or the answers given about
+        // it — into the next. Within a request it is shared all the same; every
+        // consumer resolves it lazily through the container.
+        $this->app->scoped(CurrentTenant::class);
         // Request-scoped draft-preview flag: set once by ResolveTenantFromHost,
         // read by the HasDraft retrieved-overlay and the frontend badge.
-        // scoped(), not singleton(): the flag must never survive into the next
-        // request on long-lived runtimes (Octane flushes scoped bindings).
         $this->app->scoped(PreviewMode::class);
+        // The tenant cache generations, read once per request ({@see TenantCache}).
+        $this->app->scoped(TenantCache::class);
         $this->app->singleton(SiteExtensionRegistry::class);
         $this->app->singleton(ContentBlueprintRegistry::class);
         $this->app->singleton(PathNormalizer::class);
         $this->app->singleton(PathGenerator::class);
-        // Singleton so one request's conflict answers are shared between the form rule
-        // and the saving hook, which ask the same question about the same row.
-        $this->app->singleton(PathConflicts::class);
+        // Shared so one request's conflict answers serve both the form rule and the
+        // saving hook, which ask the same question about the same row — and scoped,
+        // because they are claims about the table at that moment, not beyond it.
+        $this->app->scoped(PathConflicts::class);
         $this->app->singleton(TemplateResolver::class);
         // Request-scoped preset cache: controllers preload() it, blocks resolve()
         // against it. Must be shared, or every resolve() hits an empty cache and
-        // returns no classes (no grid layouts, no section headers).
-        $this->app->singleton(LayoutPresetResolver::class);
+        // returns no classes (no grid layouts, no section headers) — and scoped, or
+        // a long-lived worker keeps serving the classes of a preset since edited.
+        $this->app->scoped(LayoutPresetResolver::class);
 
         // Nothing holds an address until the site layer's redirects say otherwise
         // (bindIf: the providers may register in either order).
@@ -150,28 +173,30 @@ class CmsCoreServiceProvider extends ServiceProvider
         $this->loadTranslationsFrom(__DIR__.'/../lang', 'cms');
         $this->publishes([__DIR__.'/../lang' => $this->app->langPath('vendor/cms')], 'cms-lang');
 
-        // Override Filament's builder rendering (builder + block-picker) to add
-        // cross-builder drag & drop, inline preview editing, the inactive-block UI and
-        // the clipboard paste entry (the view half of the TransfersBuilderItems /
-        // PastesBuilderBlocks concerns).
+        // Override Filament's builder rendering (builder + block-picker) to add inline
+        // preview editing, the inactive-block UI, the block-option badges and the
+        // picker's clipboard entry. Copy, paste and dragging blocks between builders
+        // themselves come from mmoollllee/filament-builder-extensions (see
+        // BlockBuilder::make()).
         //
         // Since Filament 5.7 the Builder ships NO Blade view — it renders PHP-side via
-        // toEmbeddedHtml() (HasEmbeddedView), and its published-view override check only
-        // looks at resource_path('views/vendor/…'), which a package cannot serve. A
-        // component with an EXPLICIT view skips the embedded path entirely — the
-        // package's BlockBuilder factory pins the classic view name on every CMS
-        // builder (see BlockBuilder::make()), and this prepend makes the override win
-        // the namespace lookup (the block-picker Blade component our view renders
-        // resolves through the same namespace). Builders outside the CMS keep
-        // Filament's embedded rendering untouched.
+        // toEmbeddedHtml() (HasEmbeddedView). A component with an EXPLICIT view skips
+        // the embedded path entirely: the package's BlockBuilder factory pins this
+        // namespace's builder view on every CMS builder (see BlockBuilder::make()), and
+        // that view renders its block picker from the same namespace. The views get a
+        // namespace of their own rather than a path in front of `filament-forms`: since
+        // 5.12 Filament counts every path in front of a namespace's own as a published
+        // override of its embedded views (ViewComponent::checkForPublishedEmbeddedViewOverride()),
+        // which would hand every Builder in the app, host builders included, to the
+        // CMS's view. Builders outside the CMS keep Filament's rendering untouched.
         //
-        // NOTE: both files are vendored equivalents (baseline filament/filament v5.7.1;
+        // NOTE: both files are vendored equivalents (baseline filament/filament v5.12.3;
         // the builder view mirrors Builder::toEmbeddedHtml()) with the cms changes
         // wrapped in `cms:start`/`cms:end` markers. Because this shadows vendor
         // rendering, a Filament update changing it would be silently swallowed —
         // tests/Feature/FilamentViewOverrideDriftTest.php hashes the vendor sources and
         // fails loudly when they drift, with re-vendoring instructions.
-        $this->app['view']->prependNamespace('filament-forms', __DIR__.'/../resources/overrides/filament-forms');
+        $this->app['view']->addNamespace('cms-filament-forms', __DIR__.'/../resources/overrides/filament-forms');
 
         // The link mark the RichEditor renders with — the picker's, carrying its
         // extra attributes (class, title, wire:navigate).
@@ -203,6 +228,11 @@ class CmsCoreServiceProvider extends ServiceProvider
             ContentVersionedJs::make('tiptap-link-attributes', __DIR__.'/../resources/dist/tiptap-extensions/link-attributes.js')->loadedOnRequest(),
             ContentVersionedJs::make('tiptap-link-bubble', __DIR__.'/../resources/dist/tiptap-extensions/link-bubble.js')->loadedOnRequest(),
             ContentVersionedJs::make('tiptap-rich-text-surface', __DIR__.'/../resources/dist/tiptap-extensions/rich-text-surface.js')->loadedOnRequest(),
+            // On every panel page, ahead of Livewire's script: keeps Livewire from morphing
+            // a builder (or rich editor) whose Alpine component Filament still loads, which
+            // an update right after page load otherwise does — filling the console with
+            // "builderFormComponent is not defined". Plain JS, no build step.
+            ContentVersionedJs::make('filament-cms-async-morph-guard', __DIR__.'/../resources/js/async-morph-guard.js'),
             // Precompiled builder UX styles (inactive pill, preview interaction, inline
             // editing) — plain CSS, so every panel works without a custom vite theme.
             ContentVersionedCss::make('filament-cms-builder', __DIR__.'/../resources/css/builder.css'),
@@ -237,6 +267,24 @@ class CmsCoreServiceProvider extends ServiceProvider
         // lock manager and `clear-expired` all agree.
         config(['filament-resource-lock.lock_timeout' => Locks::timeout()]);
 
+        // Rich text syncs its TipTap document with Livewire as nested data, and in
+        // a section's blocks it sits 8 path segments deep before the document even
+        // starts (data.blocks.{section}.data.blocks.{block}.data._content_editor).
+        // Livewire refuses paths deeper than 10 by default (payload.max_nesting_depth),
+        // which would fail every request of the editor. Filament's rich-editor docs
+        // suggest 32 for a rich editor near the top of a form; the CMS's sit 8 levels
+        // deeper, hence 40 — unless the app allows more already (or sets no limit at
+        // all: null).
+        $nestingDepth = config('livewire.payload.max_nesting_depth');
+
+        if ($nestingDepth !== null && $nestingDepth < self::LIVEWIRE_NESTING_DEPTH) {
+            config(['livewire.payload.max_nesting_depth' => self::LIVEWIRE_NESTING_DEPTH]);
+        }
+
+        // 128 MB uploads by default (media library and Livewire alike), unless
+        // the app set its own limits.
+        UploadLimits::apply();
+
         // Optional media-library integration — wired only when the (commercial)
         // plugin is installed; without it every media field falls back to the
         // classic FileUpload/path behavior.
@@ -252,6 +300,7 @@ class CmsCoreServiceProvider extends ServiceProvider
         $this->app->terminating(function (): void {
             MediaUrlResolver::flush();
             MediaFolders::flush();
+            MediaReferences::flush();
         });
 
         // "Änderungen anwenden" clears the applied draft stash. Wired to
@@ -319,12 +368,62 @@ class CmsCoreServiceProvider extends ServiceProvider
             $this->app->bind(TinyPlaceholderGenerator::class, BlurredPlaceholderGenerator::class);
         }
 
+        // Videos are re-encoded for the web once, on upload (and on replace) —
+        // a .mov from a phone plays in Safari only.
+        Event::listen(MediaHasBeenAddedEvent::class, function (MediaHasBeenAddedEvent $event): void {
+            LibraryVideos::queueConversionIfNeeded($event->media);
+        });
+
+        // A file that is still used is not deleted: the dialogs show where it
+        // is used, the driver refuses, and so does the model — registered once
+        // every provider has booted, so an item model the app swapped in is
+        // the one that is guarded.
+        MediaDeleteActions::configure();
+
+        $this->app->booted(function (): void {
+            MediaDeletionGuard::registerModelGuard(Cms::mediaItemModel());
+        });
+
+        // Private media library: every new library file gets an unguessable
+        // directory of its own, and keeps it.
+        PrivateMediaPaths::registerPathGenerator();
+
+        $mediaModel = config('media-library.media_model') ?: Media::class;
+        $mediaModel::creating(function (Media $media): void {
+            LibraryVideos::forgetCarriedStatus($media);
+            PrivateMediaPaths::prepareNewMedia($media);
+        });
+
+        if (Cms::modelsConfigured()) {
+            $this->registerMediaReferenceFlush();
+        }
+
         if ($this->app->runningInConsole()) {
             $this->commands([
                 MediaPlaceholdersCommand::class,
                 MediaPruneCommand::class,
+                MediaSecureCommand::class,
                 MediaStripMetadataCommand::class,
             ]);
+        }
+    }
+
+    /**
+     * Writes that can change where library files are used — a page, a
+     * fragment — make the usage list and the delete guard answer from what
+     * was just saved; the site layer does the same for its own models
+     * (tenant settings, menus, redirects). Draft stashes write past the model
+     * events and renew it themselves ({@see \Mmoollllee\Cms\Concerns\HasDraft}).
+     */
+    protected function registerMediaReferenceFlush(): void
+    {
+        foreach (array_filter([Cms::contentModel(), Cms::fragmentModel()]) as $model) {
+            $model::saved(static function (): void {
+                MediaReferences::renew();
+            });
+            $model::deleted(static function (): void {
+                MediaReferences::renew();
+            });
         }
     }
 

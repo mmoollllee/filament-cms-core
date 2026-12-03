@@ -2,9 +2,8 @@
 
 namespace Mmoollllee\Cms\Jobs;
 
-use FFMpeg\Format\Video\X264;
 use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
@@ -12,11 +11,16 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Mmoollllee\Cms\Cms;
 use Mmoollllee\Cms\Contracts\Content;
-use Mmoollllee\Cms\Support\Content\VideoConversionHelper;
+use Mmoollllee\Cms\Support\Media\VideoTranscoder;
 use ProtoneMedia\LaravelFFMpeg\Support\FFMpeg;
 use Throwable;
 
-class ConvertVideoForWeb implements ShouldQueue
+/**
+ * Queued only once the save that dispatched it commits: every content save runs in a
+ * transaction, and a worker on another connection (Redis, SQS) would otherwise pick the job
+ * up before the blocks it reads are committed — or for a save that rolled back.
+ */
+class ConvertVideoForWeb implements ShouldQueueAfterCommit
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
@@ -61,27 +65,9 @@ class ConvertVideoForWeb implements ShouldQueue
         $quality = $blockData['video_quality'] ?? 'medium';
         $keepAudio = $blockData['video_keep_audio'] ?? true;
 
-        $crf = VideoConversionHelper::crfForQuality($quality);
         $outputPath = $this->buildOutputPath($this->mediaPath);
 
-        $format = (new X264)
-            ->setKiloBitrate(0)
-            ->setAdditionalParameters([
-                '-crf', (string) $crf,
-                '-preset', 'faster',
-                '-movflags', '+faststart',
-                '-vf', 'scale=min(1920\\,iw):-2',
-            ]);
-
-        if (! $keepAudio) {
-            $format->setAdditionalParameters([
-                ...$format->getAdditionalParameters(),
-                '-an',
-            ]);
-        } else {
-            $format->setAudioCodec('aac')
-                ->setAudioKiloBitrate(128);
-        }
+        $format = VideoTranscoder::format($quality, (bool) $keepAudio);
 
         FFMpeg::fromDisk($disk)
             ->open($this->mediaPath)

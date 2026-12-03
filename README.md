@@ -75,6 +75,15 @@ on the library's dialogs, unguessable file paths and upload limits — app-wide,
 a media setup of its own leaves it off), the versionable config, tenant access and redirects
 (`AddressReservations` holds no address until a site layer binds one).
 
+What it does app-wide: every panel loads the builder styles, which apply inside the engine's
+builders only (`.fi-cms-builder`; the host's own keep Filament's look), and the async morph
+guard, which keeps Livewire from morphing an element whose Alpine component is still loading
+(it acts only on an update that early). Livewire's `payload.max_nesting_depth` rises to 40
+where the app allows less, for the rich editors deep in the engine's blocks. Once the
+engine's editor is in play, Tiptap's `link` mark resolves to the link picker's (class,
+title, `wire:navigate`) for the rest of that request; the app's other editors and renders
+keep theirs until then.
+
 ## Assets
 
 `php artisan filament:assets` publishes the builder styles and the TipTap extensions.

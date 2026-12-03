@@ -32,6 +32,8 @@
       5. block groups — Filament's PHP picker lists blocks under their groups (blocks() given
          named arrays, BlockBuilder::grouped()); its Blade picker gets them flat. This view
          hands the picker each block's group, read with the protected getBlockGroup().
+      6. engine marker — the root carries fi-cms-builder, under which builder.css styles
+         the engine's builders and leaves every other Builder of the host app to Filament.
 
     Dragging blocks between builders needs no view: it comes from
     mmoollllee/filament-builder-extensions (transferGroup()), which hooks into vendor markup
@@ -144,6 +146,7 @@
                 ], escape: false)
                 ->class([
                     'fi-fo-builder',
+                    /* cms:start (6) engine marker */ 'fi-cms-builder', /* cms:end */
                     'fi-collapsible' => $isCollapsible,
                 ])
         }}

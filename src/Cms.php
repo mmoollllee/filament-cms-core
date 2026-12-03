@@ -819,7 +819,9 @@ class Cms
      * How a content path becomes the URL the panel links to ("Öffnen", the
      * path preview, the topbar). Without it the engine asks the site layer's
      * `content.show` route on the current host — wrong for a panel on a host of
-     * its own.
+     * its own. `$tenant` is the tenant the path belongs to: the record's own where
+     * the engine links a record ({@see \Mmoollllee\Cms\Concerns\Content\GeneratesPathAndSlug::getFrontendUrl()}),
+     * the request's otherwise.
      *
      * @param  (Closure(string $path, array<string, mixed> $query, ?Tenant $tenant): ?string)|null  $resolver
      */

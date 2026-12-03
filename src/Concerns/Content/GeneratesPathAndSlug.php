@@ -9,6 +9,7 @@ use Illuminate\Validation\ValidationException;
 use Mmoollllee\Cms\Cms;
 use Mmoollllee\Cms\Contracts\Content;
 use Mmoollllee\Cms\Contracts\ContentBlueprint;
+use Mmoollllee\Cms\Contracts\Tenant;
 use Mmoollllee\Cms\Filament\Resources\Contents\Pages\ContentEditPage;
 use Mmoollllee\Cms\Rules\ValidParent;
 use Mmoollllee\Cms\Sites\ContentBlueprintRegistry;
@@ -287,11 +288,13 @@ trait GeneratesPathAndSlug
 
     /**
      * Absolute public URL of {@see frontendPath()} — null for records without a
-     * frontend page (and for apps without a `content.show` route).
+     * frontend page (and for apps without a `content.show` route). On the record's
+     * own tenant, not the request's: a list, the sitemap or a job reaches pages of
+     * other tenants too.
      */
     public function getFrontendUrl(): ?string
     {
-        return FrontendUrl::forPath($this->frontendPath());
+        return FrontendUrl::forPath($this->frontendPath(), tenant: static::tenantOf($this));
     }
 
     /**
@@ -315,9 +318,9 @@ trait GeneratesPathAndSlug
             return;
         }
 
-        $current = app(CurrentTenant::class)->get();
-
         if ($content->tenant_id === null) {
+            $current = app(CurrentTenant::class)->get();
+
             // A record still being created reaches this before its tenant is assigned, and
             // without a site_key the blueprint lookup fails silently — which used to leave
             // the path at whatever the form sent instead of the parent-driven one. The
@@ -335,14 +338,41 @@ trait GeneratesPathAndSlug
             return;
         }
 
+        static::tenantOf($content);
+    }
+
+    /**
+     * The tenant the record belongs to, now also in its `tenant` relation — null for a
+     * record without one. A populated relation is taken as given, and the request's
+     * tenant answers without a query when it is that one.
+     *
+     * Read past the tenant model's global scopes: a host scopes its tenants for its lists
+     * (trashed ones, other users' ones), which leaves a record's tenant no less its own.
+     * Read through them, a page of a hidden tenant had no site_key, so no blueprint, and
+     * kept whatever path it was sent.
+     */
+    protected static function tenantOf(Model $content): ?Tenant
+    {
+        if ($content->relationLoaded('tenant') && $content->getRelation('tenant') !== null) {
+            return $content->getRelation('tenant');
+        }
+
+        if ($content->tenant_id === null) {
+            return null;
+        }
+
+        $current = app(CurrentTenant::class)->get();
+
         // Cast both sides: a tenant_id that arrived as a string from form state would
         // otherwise miss the match and query the tenant back on every single call.
         $tenant = $current !== null && (int) $current->getKey() === (int) $content->tenant_id
             ? $current
-            : Cms::tenantModel()::query()->find($content->tenant_id);
+            : Cms::tenantModel()::query()->withoutGlobalScopes()->find($content->tenant_id);
 
         if ($tenant !== null) {
             $content->setRelation('tenant', $tenant);
         }
+
+        return $tenant;
     }
 }

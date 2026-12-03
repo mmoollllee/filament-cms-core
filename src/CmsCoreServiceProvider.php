@@ -45,7 +45,6 @@ use Mmoollllee\Cms\Support\Routing\NoAddressReservations;
 use Mmoollllee\Cms\Support\Routing\PathNormalizer;
 use Mmoollllee\Cms\Support\Tenancy\CurrentTenant;
 use Mmoollllee\Cms\Support\TenantCache;
-use Mmoollllee\Cms\Tiptap\Marks\LinkPicker;
 use Mmoollllee\Cms\View\Components\LinkSuggestionsWrapper;
 use RalphJSmit\Filament\MediaLibrary\ImageGenerators\MediaLibraryItemImageGenerator;
 use Spatie\MediaLibrary\MediaCollections\Events\MediaHasBeenAddedEvent;
@@ -53,7 +52,6 @@ use Spatie\MediaLibrary\MediaCollections\Filesystem as MediaFilesystem;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
 use Spatie\MediaLibrary\ResponsiveImages\TinyPlaceholderGenerator\Blurred;
 use Spatie\MediaLibrary\ResponsiveImages\TinyPlaceholderGenerator\TinyPlaceholderGenerator;
-use Tiptap\Marks\Link;
 
 /**
  * Boots the content engine (filament-cms-core): the registries and resolvers,
@@ -190,21 +188,6 @@ class CmsCoreServiceProvider extends ServiceProvider
         // tests/Feature/FilamentViewOverrideDriftTest.php hashes the vendor sources and
         // fails loudly when they drift, with re-vendoring instructions.
         $this->app['view']->addNamespace('cms-filament-forms', __DIR__.'/../resources/overrides/filament-forms');
-
-        // The link mark the RichEditor renders with — the picker's, carrying its
-        // extra attributes (class, title, wire:navigate).
-        //
-        // It REPLACES the stock mark instead of being registered alongside it:
-        // tiptap-php's DOMSerializer opens a tag for EVERY registered mark named
-        // `link`, so a second one nests the anchors (`<a class=…><a href=…>`).
-        // Nested <a> is invalid HTML — the next parse keeps only the inner tag,
-        // and every attribute the outer one carried is silently dropped on save.
-        //
-        // Filament's RichContentRenderer resolves Tiptap\Marks\Link from the
-        // container, which awcodes/richer-editor already rebinds to its own
-        // subclass — hence boot(): a register()-time bind would lose the race
-        // when that provider happens to register last.
-        $this->app->bind(Link::class, LinkPicker::class);
 
         // Client-side TipTap extensions (the JS halves of the package's PHP TipTap
         // extensions), loaded on demand by the RichEditor via HtmlPreservePlugin /

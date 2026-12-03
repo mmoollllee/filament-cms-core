@@ -17,6 +17,7 @@ use Filament\Support\Icons\Heroicon;
 use Mmoollllee\Cms\Filament\Forms\ContentPathSuggestions;
 use Mmoollllee\Cms\Tiptap\Marks\LinkPicker;
 use Tiptap\Core\Extension;
+use Tiptap\Marks\Link;
 
 /**
  * LinkPicker RichEditor Plugin — WordPress-style link picker.
@@ -26,9 +27,8 @@ use Tiptap\Core\Extension;
  * plus a collapsed "Erweitert" section (title/tooltip, CSS classes, rel).
  * Applies the mark via the editor's
  * setLink/unsetLink commands (like Filament's own LinkAction); the server-side
- * {@see LinkPicker} TipTap mark — bound over `Tiptap\Marks\Link` in the service
- * provider, see getTipTapPhpExtensions() — renders the extra attributes on
- * output.
+ * {@see LinkPicker} TipTap mark — bound over `Tiptap\Marks\Link` once the plugin
+ * is made, see make() — renders the extra attributes on output.
  *
  * Client side, the `link-attributes` TipTap extension (getTipTapJsExtensions())
  * declares title + wire:navigate on the built-in link mark so both attributes
@@ -36,18 +36,34 @@ use Tiptap\Core\Extension;
  */
 class LinkPickerPlugin implements RichContentPlugin
 {
+    /**
+     * The plugin, for an editor that takes the picker — and from here on the
+     * `link` mark Filament's renderer resolves from the container
+     * (RichContentRenderer::getTipTapPhpExtensions()) is the picker's
+     * {@see LinkPicker}, which keeps class, title and wire:navigate.
+     *
+     * Bound here, not by the service provider: the host app's other editors and
+     * renders keep their own link mark (awcodes/richer-editor's, Filament's) until
+     * the engine's editor is in play ({@see CmsRichEditor}: CmsPlugin's panel,
+     * filament-cms's panel), and from then on for the rest of that request. The
+     * engine's own renderer names the picker's mark itself ({@see Renderer}).
+     * richer-editor binds its subclass while it registers; a binding made at
+     * request time always comes after it.
+     */
     public static function make(): static
     {
+        app()->bind(Link::class, LinkPicker::class);
+
         return app(static::class);
     }
 
     /**
      * None — the picker's {@see LinkPicker} mark is not ADDED to the editor, it
-     * REPLACES the stock one via the `Tiptap\Marks\Link` container binding in
-     * {@see \Mmoollllee\Cms\CmsCoreServiceProvider::boot()}. Returning it here as
-     * well would register a second mark named `link`, and tiptap-php renders an
-     * `<a>` per matching mark: the anchors nest and the outer attributes
-     * (class, title, wire:navigate) are lost on the next parse.
+     * REPLACES the stock one via the `Tiptap\Marks\Link` container binding that
+     * {@see make()} sets. Returning it here as well would register a second mark
+     * named `link`, and tiptap-php renders an `<a>` per matching mark: the anchors
+     * nest and the outer attributes (class, title, wire:navigate) are lost on the
+     * next parse.
      *
      * @return array<Extension>
      */

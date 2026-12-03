@@ -28,9 +28,10 @@ use Overtrue\LaravelVersionable\VersionStrategy;
  * and the vendor would otherwise version EVERYTHING (including the stash).
  *
  * Retention: `versionable.keep_versions` is bridged from cms.versions.keep
- * (CmsServiceProvider), and pruned versions are force-deleted
- * ({@see initializeHasVersions()}) — the vendor default would soft-delete
- * them, capping the visible history but never freeing rows.
+ * (the site layer's CmsServiceProvider; a host app sets it itself), and
+ * pruned versions are force-deleted ({@see initializeHasVersions()}) — the
+ * vendor default would soft-delete them, capping the visible history but
+ * never freeing rows.
  */
 trait HasVersions
 {

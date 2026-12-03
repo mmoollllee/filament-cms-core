@@ -44,7 +44,7 @@ class LinkPickerPlugin implements RichContentPlugin
     /**
      * None — the picker's {@see LinkPicker} mark is not ADDED to the editor, it
      * REPLACES the stock one via the `Tiptap\Marks\Link` container binding in
-     * {@see \Mmoollllee\Cms\CmsServiceProvider::boot()}. Returning it here as
+     * {@see \Mmoollllee\Cms\CmsCoreServiceProvider::boot()}. Returning it here as
      * well would register a second mark named `link`, and tiptap-php renders an
      * `<a>` per matching mark: the anchors nest and the outer attributes
      * (class, title, wire:navigate) are lost on the next parse.

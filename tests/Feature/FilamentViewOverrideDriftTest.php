@@ -2,8 +2,9 @@
 
 /*
  * The package replaces Filament's builder rendering with vendored Blade
- * equivalents (resources/overrides/filament-forms/…), re-entered via the
- * explicit ->view() in BlockBuilder::make() + prependNamespace(). A Filament
+ * equivalents (resources/overrides/filament-forms/…, the view namespace
+ * `cms-filament-forms`), re-entered via the explicit ->view() in
+ * BlockBuilder::make(). A Filament
  * update that changes the ORIGINAL rendering would be silently swallowed by
  * the override — this guard turns that silence into a failing test.
  *
@@ -26,29 +27,44 @@
 
 use Illuminate\Support\Facades\File;
 
-const FILAMENT_VIEW_BASELINE = 'v5.10.1';
+const FILAMENT_VIEW_BASELINE = 'v5.12.3';
 
 dataset('embedded render methods', [
+    // Since v5.12.1 the move and reorder actions carry their reordering attributes
+    // themselves (the view no longer adds them), and the screen-reader position texts
+    // come from generateReorderingDescriptionHtml(), renamed in v5.12.0.
     'Builder::toEmbeddedHtml' => [
         \Filament\Forms\Components\Builder::class,
         'toEmbeddedHtml',
-        'f8a7c1351bd303499c8ec8ae90bf0fa7ee2dcd1a365f46595d3eb7aa02b82e88',
+        'a6b9939d466bc24f6360209f66ba21dd7c4b84b3f8199838d0aef2e04a774b9c',
     ],
-    // v5.10 made the picker searchable (search input, wire:key re-init, menu role only
-    // without search). The override renders the Blade view below and receives the search
-    // settings from the builder view, computed the way this method computes them.
+    // The INLINE picker HTML; the override renders through the published Blade view
+    // below, with the props this method hands it (searchable, searchPrompt, …) and the
+    // block groups it heads the blocks with, which the Blade view lacks. Since v5.12 its
+    // items show loading through the `fi-disabled`/`fi-loading` classes; the override's
+    // items are <x-filament::dropdown.list.item>, which carries the same change.
     'Builder::generateBlockPickerHtml' => [
         \Filament\Forms\Components\Builder::class,
         'generateBlockPickerHtml',
-        'f0306e6dde603a09ee59ac87d4e64099acbd74dceddc28056619befa62ff6af0',
+        'd9137f3f7815c15a2635feb0ff5ec3faba62c3ffc57f115be0ae7a0b29c3a89b',
     ],
-    // v5.10 added the required-field description and error ids for screen readers. The
-    // override renders through Filament's own field-wrapper Blade component, which
-    // carries them too — only the hash moves with it.
+    // The protected getter the builder override reads each picker block's group with.
+    'Builder::getBlockGroup' => [
+        \Filament\Forms\Components\Builder::class,
+        'getBlockGroup',
+        '7b330a4a27ded026a2d8309f6a33d16e7f19856a71f384962940ab1d8a1f3aa8',
+    ],
+    // Since v5.7 the PHP wrapper finds a field's errors differently, gives the error
+    // message an id ({id}-error) and adds a screen-reader text for required fields
+    // ({id}-required); since v5.11.1 it wraps the above-, before- and after-content
+    // slots in a `fi-fo-field-content-slot` each; since v5.12 the required mark is
+    // aria-hidden and followed by a screen-reader label
+    // (shouldRenderRequiredMarkDescription()). The override renders the field wrapper
+    // view, which carries the same changes.
     'Field::wrapEmbeddedHtml' => [
         \Filament\Forms\Components\Field::class,
         'wrapEmbeddedHtml',
-        '33f9935e57a23b9e594fb0a0c2ab7309f83f6cdcb89d2df65eca9180f26f6753',
+        '809ecb422d18ffb53f1d0fcd52efcce89ab00c5be108930eb2d5b6e9d3578535',
     ],
 ]);
 
@@ -77,7 +93,7 @@ it('matches the vendor baseline the block-picker view override was vendored from
     expect(File::exists($absolute))->toBeTrue('Vendor block-picker view is missing — did the Filament view move?');
 
     expect(hash_file('sha256', $absolute))->toBe(
-        '95b9c6f8ad62275a6643697037f142c63692e3d635a8217699ce6b232d1b0a1b',
+        'd6a553c0104d51b6663b1e80fb890ed37f04cc0b7d53490eb1026d83e603e4dc',
         'Filament changed the block-picker view since baseline '.FILAMENT_VIEW_BASELINE.'. '
             .'Re-apply the vendor changes to the override in resources/overrides/filament-forms/ '
             .'(keep the cms:start/cms:end blocks), then update the hash in this test.',
@@ -90,17 +106,21 @@ it('matches the vendor baseline the block-picker view override was vendored from
  * of defstudio/filament-searchable-input while reusing its Alpine component.
  * If the vendor changes the Alpine contract (suggestions shape, method names)
  * or its wrapper markup, our wrapper must be reconciled by hand.
+ *
+ * v5.0.3 guards against a missing suggestions list (`suggestions ?? []`), which
+ * our wrapper does as well. Its HTML labels (isHtmlAllowed()) do not apply: a
+ * link suggestion renders its title and path as text.
  */
-const SEARCHABLE_INPUT_BASELINE = 'v5.0.2';
+const SEARCHABLE_INPUT_BASELINE = 'v5.0.3';
 
 dataset('searchable-input contract files', [
     'alpine component' => [
         'vendor/defstudio/filament-searchable-input/resources/js/components/searchable-input.js',
-        '7cac88ba04b05b4ee577b814c3547a824aeed7eea066ac0427cca238e9db1c31',
+        '9e797bdf5cad40319915dc939bb23171dca35fc75a226da14c1da806a0905965',
     ],
     'wrapper view' => [
         'vendor/defstudio/filament-searchable-input/resources/views/components/wrapper.blade.php',
-        '0eaf1b208534f0bfa88bee2912cda1c14229c5310f2b961a3d1090f84cfb22b1',
+        'dbdd81c7e48f8daa595fcebced65f5991a94e19a553b5a7573ea4e25867ddda7',
     ],
 ]);
 

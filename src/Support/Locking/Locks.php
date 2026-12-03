@@ -35,7 +35,7 @@ final class Locks
     /**
      * Seconds a lock survives without a heartbeat. Single source of truth for
      * the vendor config bridge and the plugin, which read it from opposite
-     * ends ({@see \Mmoollllee\Cms\CmsServiceProvider}).
+     * ends ({@see \Mmoollllee\Cms\CmsCoreServiceProvider}).
      */
     public static function timeout(): int
     {

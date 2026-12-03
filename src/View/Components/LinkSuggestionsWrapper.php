@@ -13,7 +13,7 @@ use Illuminate\View\Component;
  * keyboard navigation and selection) to render the package's styled two-line
  * suggestion dropdown (title + path).
  *
- * Registered in CmsServiceProvider as `cms-link-suggestions-wrapper` and
+ * Registered in CmsCoreServiceProvider as `cms-link-suggestions-wrapper` and
  * selected per field via `->fieldWrapperView('cms-link-suggestions-wrapper')`.
  */
 class LinkSuggestionsWrapper extends Component

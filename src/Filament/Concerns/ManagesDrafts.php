@@ -32,7 +32,7 @@ use Mmoollllee\Cms\Support\Versioning\Versions;
  *   the served content, and
  * - "Änderungen anwenden" — the classic save (applies the form state), which
  *   also clears the stash (via the RecordUpdated listener wired in
- *   CmsServiceProvider — event-based so a subclass overriding afterSave()
+ *   CmsCoreServiceProvider — event-based so a subclass overriding afterSave()
  *   cannot silently disable it).
  * Both render in the form footer AND the page header; the delete action moves
  * from the header into the footer as an icon-only trash button.
@@ -158,7 +158,7 @@ trait ManagesDrafts
 
     /**
      * "Änderungen anwenden" ran (dispatched via Filament's RecordUpdated event,
-     * see CmsServiceProvider): the applied state IS the draft this page had
+     * see CmsCoreServiceProvider): the applied state IS the draft this page had
      * loaded — drop the stash. A NEWER stash (saved from another tab/user
      * after this form loaded) is preserved and announced instead of silently
      * destroyed.

@@ -1,29 +1,37 @@
 {{--
     cms:override — vendored copy of filament/forms resources/views/components/builder/block-picker.blade.php
-    (baseline: filament/filament v5.10.1). Shadows the vendor view via prependNamespace() in
-    CmsCoreServiceProvider — the cms builder view renders the picker as this Blade component,
-    so the namespace lookup still applies even though vendor's own builder (toEmbeddedHtml)
-    inlines the picker HTML in PHP since 5.7. Drift is guarded by
+    (baseline: filament/filament v5.12.3). The cms builder view renders it as
+    <x-cms-filament-forms::builder.block-picker> from the package's own view namespace
+    (CmsCoreServiceProvider); Filament's own builders keep the vendor picker, which their
+    toEmbeddedHtml() inlines in PHP since 5.7. Drift is guarded by
     tests/Feature/FilamentViewOverrideDriftTest.php.
 
-    Divergence from vendor (marked below): the picker accepts the builder's state path and
-    appends an "Aus Zwischenablage einfügen" entry that pastes a block copied with the
-    "Block kopieren" item action (BaseBuilderBlock::copyBlockAction()). Server half:
-    Concerns\PastesBuilderBlocks::pasteBuilderBlock() on the panel's Create/Edit pages.
+    Divergence from vendor (marked below): the picker takes the builder's paste action and
+    appends an "Aus Zwischenablage" entry that pastes a block copied with the "Block kopieren"
+    item action (BaseBuilderBlock::copyBlockAction()). The action is the PasteItemAction of
+    mmoollllee/filament-builder-extensions, registered on every CMS builder by
+    BlockBuilder::make(): the browser reads the clipboard, then mounts it with what it found;
+    between two blocks it pastes after the one above (the builder view hands the picker the
+    action invoked with that item).
+
+    The picker also heads its blocks with their groups, as Filament's PHP picker does and its
+    Blade view does not: the builder view hands it each block's group (blockGroups).
 --}}
 @props([
     'action',
     'actionAlignment' => null,
     'afterItem' => null,
+    // cms: the blocks' groups, block name => heading (passed by the overridden builder view)
+    'blockGroups' => [],
     'blocks',
     'columns' => null,
     'key',
     'noSearchResultsMessage' => null,
+    // cms: the builder's PasteItemAction (passed by the overridden builder view)
+    'pasteAction' => null,
     'searchable' => false,
     'searchDebounce' => 0,
     'searchPrompt' => null,
-    // cms: paste target — the builder's state path (passed by the overridden builder view)
-    'statePath' => null,
     'trigger',
     'width' => null,
 ])
@@ -32,7 +40,6 @@
     use Filament\Support\Enums\Alignment;
     use Filament\Support\Enums\GridDirection;
     use Filament\Support\Enums\Width;
-    use Filament\Support\Facades\FilamentAsset;
     use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
     use Illuminate\Contracts\Support\Htmlable;
     use Illuminate\Support\Js;
@@ -54,9 +61,7 @@
 
     $listAttributes = $searchable
         ? new FilamentComponentAttributeBag([
-            'x-load' => true,
-            'x-load-src' => FilamentAsset::getAlpineComponentSrc('builder', 'filament/forms'),
-            'x-data' => 'builderBlockPickerFormComponent()',
+            'x-data' => 'blockPicker()',
         ])
         : new FilamentComponentAttributeBag;
 @endphp
@@ -103,10 +108,35 @@
                 </div>
             @endif
 
+            {{-- cms:start block groups — the markup of Filament's PHP picker (generateBlockPickerHtml()),
+                 which the vendor view lacks: ungrouped blocks first, then each group under its
+                 heading; the groups flow down the columns, a search hides a group without a match.
+                 Without groups, one grid of all blocks, as there. The items are the vendor view's. --}}
+            @php
+                $groupedBlocks = ['' => []];
+
+                foreach ($blocks as $block) {
+                    $groupedBlocks[$blockGroups[$block->getName()] ?? ''][] = $block;
+                }
+
+                $groupedBlocks = array_filter($groupedBlocks);
+                $hasBlockGroups = (array_keys($groupedBlocks) !== ['']) && filled($groupedBlocks);
+            @endphp
+
             <div
-                {{ (new FilamentComponentAttributeBag)->grid($columns, GridDirection::Column) }}
+                {{ $hasBlockGroups ? (new FilamentComponentAttributeBag)->grid($columns, GridDirection::Column)->class(['fi-fo-builder-block-picker-groups']) : new FilamentComponentAttributeBag }}
             >
-                @foreach ($blocks as $block)
+                @foreach ($groupedBlocks as $group => $groupBlocks)
+                <div
+                    {{ ($hasBlockGroups ? new FilamentComponentAttributeBag : (new FilamentComponentAttributeBag)->grid($columns, GridDirection::Column))->class(['fi-fo-builder-block-picker-group' => $hasBlockGroups]) }}
+                    @if ($hasBlockGroups && $searchable) x-show="isGroupVisible($el)" @endif
+                    @if (filled($group)) role="group" aria-label="{{ $group }}" @endif
+                >
+                    @if (filled($group))
+                        <div class="fi-fo-builder-block-picker-group-label">{{ $group }}</div>
+                    @endif
+
+                @foreach ($groupBlocks as $block)
                     @php
                         $blockIcon = $block->getIcon();
                         $blockLabel = $block->getLabel();
@@ -147,51 +177,9 @@
                         {{ $blockLabel }}
                     </x-filament::dropdown.list.item>
                 @endforeach
+                </div>
+                @endforeach
             </div>
-
-            {{-- cms:start block-picker paste — reads the copied block from the clipboard
-                 (localStorage fallback) and calls pasteBuilderBlock() on the page. Not a block,
-                 so the search leaves it visible. --}}
-            @if (filled($statePath))
-                @php
-                    $pasteStatePath = Js::from($statePath)->toHtml();
-                    $pasteAfterItem = Js::from($afterItem)->toHtml();
-                    $pasteClickHandler = <<<JS
-                        close();
-                        let payload = null;
-                        try {
-                            const text = await navigator.clipboard.readText();
-                            if (text) payload = JSON.parse(text);
-                        } catch(e) {
-                            try {
-                                const stored = localStorage.getItem('filament_builder_clipboard');
-                                if (stored) payload = JSON.parse(stored);
-                            } catch(e2) {}
-                        }
-                        if (payload && payload.type && payload.data) {
-                            await \$wire.pasteBuilderBlock(
-                                {$pasteStatePath},
-                                JSON.stringify(payload),
-                                {$pasteAfterItem}
-                            );
-                        } else {
-                            new FilamentNotification()
-                                .title('Kein Block in der Zwischenablage')
-                                .warning()
-                                .send();
-                        }
-                    JS;
-                @endphp
-
-                <x-filament::dropdown.list.item
-                    icon="heroicon-o-clipboard-document-check"
-                    :role="$searchable ? 'button' : 'menuitem'"
-                    :tabindex="$searchable ? 0 : -1"
-                    :x-on:click="$pasteClickHandler"
-                >
-                    Aus Zwischenablage einfügen
-                </x-filament::dropdown.list.item>
-            @endif
             {{-- cms:end --}}
 
             @if ($searchable)
@@ -205,6 +193,24 @@
                     {{ $noSearchResultsMessage }}
                 </div>
             @endif
+
+            {{-- cms:start block-picker paste — the package's PasteItemAction: its click handler reads
+                 the clipboard (localStorage fallback) and mounts the action with what it found. The
+                 label stays short enough for the picker's width; the title carries the full one. A
+                 search leaves it standing: it is no block to search for. --}}
+            @if ($pasteAction?->isVisible())
+                <x-filament::dropdown.list.item
+                    :icon="$pasteAction->getIcon()"
+                    :role="$searchable ? 'button' : 'menuitem'"
+                    :tabindex="$searchable ? 0 : -1"
+                    :title="$pasteAction->getTooltip()"
+                    :x-load-js="json_encode([\Mmoollllee\FilamentBuilderExtensions\FilamentBuilderExtensionsServiceProvider::scriptSrc()], JSON_UNESCAPED_SLASHES)"
+                    :x-on:click="'close(); '.$pasteAction->getAlpineClickHandler()"
+                >
+                    {{ $pasteAction->getLabel() }}
+                </x-filament::dropdown.list.item>
+            @endif
+            {{-- cms:end --}}
         </x-filament::dropdown.list>
     @endif
 </x-filament::dropdown>

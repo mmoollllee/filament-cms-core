@@ -9,14 +9,14 @@
         "blendbyte/filament-resource-lock": "^2.2",
         "blendbyte/filament-title-with-slug": "^3.0",
         "defstudio/filament-searchable-input": "^5.0",
-        "filament/filament": "^5.10.1",
+        "filament/filament": "^5.12.1",
         "mansoor/filament-versionable": "^5.1",
-        "mmoollllee/filament-builder-title": "^0.3.0",
+        "mmoollllee/filament-builder-extensions": "^0.3.1",
         "ueberdosis/tiptap-php": "^2.1",
         "yannkuesthardt/laravel-spamprotect": "^2.0|^3.0"
     },
     "suggest": {
-        "pbmedia/laravel-ffmpeg": "Re-encodes uploaded videos for the web (ConvertsUploadedVideos, ^8.9); needs an ffmpeg binary.",
+        "pbmedia/laravel-ffmpeg": "Re-encodes uploaded videos for the web (ConvertsUploadedVideos, and library videos under the media pipeline; ^8.9); needs an ffmpeg binary.",
         "ralphjsmit/laravel-filament-media-library": "The media library behind every media field and the RichEditor's picker (^4.1, commercial \u2014 needs a licence and the satis.ralphjsmit.com repository). Wired automatically once installed.",
         "spatie/laravel-medialibrary": "Required together with ralphjsmit/laravel-filament-media-library (^11.0).",
         "mmoollllee/filament-media-library-extensions": "Upload button, inline and drop-zone uploads, auto-selection and the extended preview for the media picker (^0.2). Used automatically once installed.",
@@ -44,7 +44,7 @@
         },
         {
             "type": "vcs",
-            "url": "https://github.com/mmoollllee/filament-builder-title"
+            "url": "https://github.com/mmoollllee/filament-builder-extensions"
         }
     ],
     "config": {

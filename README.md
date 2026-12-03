@@ -26,10 +26,10 @@ preview, versions, editorial locking, fragments and the media integration.
     "repositories": [
         { "type": "vcs", "url": "https://github.com/mmoollllee/filament-cms-core" },
         { "type": "composer", "url": "https://packages.filamentphp.com/composer" },
-        { "type": "vcs", "url": "https://github.com/mmoollllee/filament-builder-title" }
+        { "type": "vcs", "url": "https://github.com/mmoollllee/filament-builder-extensions" }
     ],
     "require": {
-        "mmoollllee/filament-cms-core": "^0.24"
+        "mmoollllee/filament-cms-core": "^0.26"
     }
 }
 ```
@@ -53,6 +53,7 @@ Cms::useUserModel(User::class);
 Cms::resolveTenantUsing(fn () => Filament::getTenant());          // panel and frontend alike
 Cms::resolveFrontendUrlUsing(fn (string $path, array $query, ?Tenant $tenant) => …);
 Cms::resolvePreviewUrlUsing(fn (Model $record, string $path) => …); // e.g. a signed URL
+Cms::resolveTenantClosedToGuestsUsing(fn (Project $project) => …); // optional: guests kept out
 ```
 
 Then it authorizes: a policy for its content model (the engine registers none), and the
@@ -69,7 +70,9 @@ $panel
 ```
 
 What the engine leaves alone unless asked: the default panel, the media library's pipeline
-(`Cms::useMediaPipeline()`), the versionable config, tenant access and redirects
+(`Cms::useMediaPipeline()`: lean derivatives and placeholders, web videos, the delete guard
+on the library's dialogs, unguessable file paths and upload limits — app-wide, so an app with
+a media setup of its own leaves it off), the versionable config, tenant access and redirects
 (`AddressReservations` holds no address until a site layer binds one).
 
 ## Assets

@@ -20,7 +20,7 @@ providers:
   - Blendbyte\FilamentTitleWithSlug\FilamentTitleWithSlugServiceProvider
   - DefStudio\SearchableInput\SearchableInputServiceProvider
   - yannkuesthardt\SpamProtect\SpamprotectServiceProvider
-  - Mmoollllee\FilamentBuilderTitle\FilamentBuilderTitleServiceProvider
+  - Mmoollllee\FilamentBuilderExtensions\FilamentBuilderExtensionsServiceProvider
   # The engine alone — no site layer, no tenant access, no media library.
   - Mmoollllee\Cms\CmsCoreServiceProvider
   - Workbench\App\Providers\WorkbenchServiceProvider

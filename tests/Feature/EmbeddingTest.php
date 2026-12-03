@@ -11,7 +11,7 @@ use Filament\Facades\Filament;
 use Filament\Forms\Components\RichEditor;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Schema;
-use Illuminate\Support\Facades\Cache;
+use Filament\Support\Components\ViewComponent;
 use Livewire\Livewire;
 use Mmoollllee\Cms\Cms;
 use Mmoollllee\Cms\Contracts\AddressReservations;
@@ -21,6 +21,7 @@ use Mmoollllee\Cms\Filament\Resources\Contents\Pages\ListContents;
 use Mmoollllee\Cms\Support\CacheKeys;
 use Mmoollllee\Cms\Support\Content\Blocks\text\TextBlock;
 use Mmoollllee\Cms\Support\Routing\NoAddressReservations;
+use Mmoollllee\Cms\Support\TenantCache;
 use Workbench\App\Models\Page;
 use Workbench\App\Models\Project;
 use Workbench\App\Models\User;
@@ -135,11 +136,13 @@ it('opens the preview the host builds', function () {
 it('drops the cached page when it changes', function () {
     [, $project] = signInToProject();
     $page = Page::query()->create(['tenant_id' => $project->id, 'content_type' => 'default.page', 'title' => 'Projektinfo', 'path' => '/projektinfo']);
-    Cache::forever(CacheKeys::content($project->id, '/projektinfo'), 'stale');
+    $key = CacheKeys::content($project->id, '/projektinfo');
+    app(TenantCache::class)->put($project->id, $key, 'stale');
 
     $page->update(['title' => 'Projektinformationen']);
 
-    expect(Cache::has(CacheKeys::content($project->id, '/projektinfo')))->toBeFalse();
+    // The project moved to a new cache generation: what was cached before reads as a miss.
+    expect(app(TenantCache::class)->get($project->id, $key, 'miss'))->toBe('miss');
 });
 
 it('renders the engine\'s block builder with the vendored picker in the host\'s panel', function () {
@@ -149,6 +152,15 @@ it('renders the engine\'s block builder with the vendored picker in the host\'s 
     Livewire::test(EditContent::class, ['record' => $page->getRouteKey()])
         ->assertOk()
         ->assertSee('Block hinzufügen')
-        ->assertSee('Aus Zwischenablage einfügen')
+        ->assertSee('Aus Zwischenablage')
+        ->assertSeeHtml('FilamentBuilderExtensions?.paste($wire')
         ->assertDontSeeHtml('fi-fo-builder-block-picker-search-ctn');
+});
+
+it('leaves the host\'s own builders to Filament\'s rendering', function () {
+    // Since 5.12 Filament renders every Builder through a view it finds in front of the
+    // `filament-forms` namespace's own path; the engine's views must not be one, or a
+    // host's own builders would render through them.
+    expect(ViewComponent::hasPublishedEmbeddedViewOverride('filament-forms::components.builder'))->toBeFalse()
+        ->and(ViewComponent::hasPublishedEmbeddedViewOverride('filament-forms::components.builder.block-picker'))->toBeFalse();
 });

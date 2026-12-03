@@ -51,6 +51,7 @@ class ContentBlueprintRegistry
         foreach ($this->siteExtensionRegistry->forSite($siteKey) as $extension) {
             foreach ($extension->blueprints() as $blueprint) {
                 $this->assertOneAddressRule($blueprint);
+                $this->assertParentRule($blueprint);
 
                 $blueprints[$blueprint->key()] = $blueprint;
             }
@@ -83,6 +84,24 @@ class ContentBlueprintRegistry
                 'Content blueprint [%s] declares urlPathPrefix AND allowedParentTypes. A type '
                 .'takes its address from one of the two: the prefix owns the namespace wherever '
                 .'the record sits, or the parent does. Drop whichever the URL should not follow.',
+                $blueprint->key(),
+            ));
+        }
+    }
+
+    /**
+     * A type at the top of the tree lists no parent types: the saving hook would refuse
+     * every parent the list offers ({@see \Mmoollllee\Cms\Rules\ValidParent}). Refused
+     * here for the same reasons as {@see assertOneAddressRule()}.
+     *
+     * @throws LogicException
+     */
+    protected function assertParentRule(ContentBlueprint $blueprint): void
+    {
+        if (! $blueprint->allowsParent() && $blueprint->allowedParentTypes() !== []) {
+            throw new LogicException(sprintf(
+                'Content blueprint [%s] allows no parent page and lists allowedParentTypes all '
+                .'the same. Drop the list, or allow a parent.',
                 $blueprint->key(),
             ));
         }

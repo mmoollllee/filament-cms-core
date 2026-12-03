@@ -50,9 +50,21 @@ interface ContentBlueprint
     public function defaultVisibility(): ContentVisibility;
 
     /**
+     * The types a record may sit below. Empty means "not constrained here", not "no
+     * parent": a type with a urlPathPrefix lists none and may still hang below a page
+     * for structure ({@see \Mmoollllee\Cms\Rules\ValidParent}).
+     *
      * @return array<int, string>
      */
     public function allowedParentTypes(): array;
+
+    /**
+     * Whether a record may sit below another one at all. False keeps every record of the
+     * type at the top of the tree, at a root path, whoever saves it: the form offers no
+     * parent, and the saving hook refuses one from code, an import or a restored revision
+     * ({@see \Mmoollllee\Cms\Rules\ValidParent}). Such a type lists no parent types.
+     */
+    public function allowsParent(): bool;
 
     /**
      * Human-readable plural label for this content type (e.g. "Services", "Articles").

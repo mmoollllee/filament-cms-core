@@ -23,7 +23,10 @@ use Mmoollllee\Cms\Support\Content\ContentTree;
  *   type with a urlPathPrefix lists none, because the prefix owns its URL, and sites still
  *   hang such records below a page for structure the URL never reads: jobs below their
  *   listing section, rental categories below their overview. An empty list therefore
- *   means "not constrained here", not "no parent allowed".
+ *   means "not constrained here", not "no parent allowed";
+ * - there is a parent at all only where the blueprint allows one
+ *   ({@see ContentBlueprint::allowsParent()}): a type at the top of the tree keeps its
+ *   root path whoever saves it.
  */
 class ValidParent implements ValidationRule
 {
@@ -35,6 +38,12 @@ class ValidParent implements ValidationRule
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
         if (blank($value)) {
+            return;
+        }
+
+        if ($this->blueprint?->allowsParent() === false) {
+            $fail(sprintf('„%s“ steht immer auf oberster Ebene.', $this->blueprint->label()));
+
             return;
         }
 

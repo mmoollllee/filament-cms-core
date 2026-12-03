@@ -42,6 +42,9 @@ class ConfiguredContentBlueprint implements ContentBlueprint
     /** @var array<int, string> */
     protected array $allowedParentTypes = [];
 
+    /** False keeps the type at the top of the tree ({@see ContentBlueprint::allowsParent()}). */
+    protected bool $allowsParent = true;
+
     protected ?string $pluralLabel = null;
 
     protected ?string $navigationLabel = null;
@@ -113,6 +116,11 @@ class ConfiguredContentBlueprint implements ContentBlueprint
     public function allowedParentTypes(): array
     {
         return $this->allowedParentTypes;
+    }
+
+    public function allowsParent(): bool
+    {
+        return $this->allowsParent;
     }
 
     public function offeredInTypeSelect(): bool

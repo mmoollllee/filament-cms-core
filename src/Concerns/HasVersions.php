@@ -42,8 +42,14 @@ trait HasVersions
         // The CMS models delete HARD (no SoftDeletes) — the vendor's own
         // deleted-hook only cleans up for soft-deleting models
         // (isForceDeleting guard), which would leave orphaned version rows
-        // ("Gelöschter Inhalt" forever in the dashboard widget).
+        // ("Gelöschter Inhalt" forever in the dashboard widget). A host's
+        // model that soft-deletes is left to that hook: trashing it keeps the
+        // history a restore brings back, a force delete still removes it.
         static::deleted(function (Model $model): void {
+            if (method_exists($model, 'isForceDeleting')) {
+                return;
+            }
+
             $model->forceRemoveAllVersions();
         });
     }

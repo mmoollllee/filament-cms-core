@@ -141,3 +141,14 @@ it('drops the cached page when it changes', function () {
 
     expect(Cache::has(CacheKeys::content($project->id, '/projektinfo')))->toBeFalse();
 });
+
+it('renders the engine\'s block builder with the vendored picker in the host\'s panel', function () {
+    [, $project] = signInToProject();
+    $page = Page::query()->create(['tenant_id' => $project->id, 'content_type' => 'default.page', 'title' => 'Projektinfo', 'path' => '/projektinfo']);
+
+    Livewire::test(EditContent::class, ['record' => $page->getRouteKey()])
+        ->assertOk()
+        ->assertSee('Block hinzufügen')
+        ->assertSee('Aus Zwischenablage einfügen')
+        ->assertDontSeeHtml('fi-fo-builder-block-picker-search-ctn');
+});

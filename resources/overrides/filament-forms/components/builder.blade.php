@@ -1,11 +1,11 @@
 {{--
     cms:override — Blade equivalent of Filament\Forms\Components\Builder::toEmbeddedHtml()
-    (baseline: filament/filament v5.7.1). Since 5.7 the Builder has NO vendor Blade view
+    (baseline: filament/filament v5.10.1). Since 5.7 the Builder has NO vendor Blade view
     anymore (HasEmbeddedView renders PHP-side); this view re-enters the classic render
-    path because CmsServiceProvider sets it explicitly via
-    Builder::configureUsing(fn ($builder) => $builder->view('filament-forms::components.builder'))
-    — a component with an explicit view skips toEmbeddedHtml(), and the prependNamespace()
-    registration makes THIS file win the namespace lookup for every builder in the app.
+    path because BlockBuilder::make() pins it on every CMS builder via
+    ->view('filament-forms::components.builder') — a component with an explicit view skips
+    toEmbeddedHtml(), and the prependNamespace() registration in CmsCoreServiceProvider
+    makes THIS file win the namespace lookup.
 
     Every divergence from the vendor-equivalent markup is wrapped in "cms:start" /
     "cms:end" marker comments. (Blade comments do NOT nest — never write literal comment
@@ -41,6 +41,16 @@
     $blockPickerBlocks = $getBlockPickerBlocks();
     $blockPickerColumns = $getBlockPickerColumns();
     $blockPickerWidth = $getBlockPickerWidth();
+    // The picker's search, as Builder::generateBlockPickerHtml() passes it (v5.10).
+    $isBlockPickerSearchable = $isSearchable();
+    $blockPickerSearchPrompt = $isBlockPickerSearchable ? $getSearchPrompt() : null;
+    $blockPickerSearchDebounce = $getSearchDebounce();
+
+    if ($blockPickerSearchPrompt instanceof \Illuminate\Contracts\Support\Htmlable) {
+        $blockPickerSearchPrompt = html_entity_decode(strip_tags($blockPickerSearchPrompt->toHtml()), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    }
+
+    $blockPickerNoSearchResultsMessage = $isBlockPickerSearchable ? $getNoSearchResultsMessage() : null;
     $hasBlockPreviews = $hasBlockPreviews();
     $hasInteractiveBlockPreviews = $hasInteractiveBlockPreviews();
 
@@ -422,6 +432,10 @@
                                             :columns="$blockPickerColumns"
                                             :blocks="$blockPickerBlocks"
                                             :key="$key"
+                                            :no-search-results-message="$blockPickerNoSearchResultsMessage"
+                                            :searchable="$isBlockPickerSearchable"
+                                            :search-debounce="$blockPickerSearchDebounce"
+                                            :search-prompt="$blockPickerSearchPrompt"
                                             :state-path="$statePath"
                                             :width="$blockPickerWidth"
                                         >
@@ -460,6 +474,10 @@
                 :blocks="$blockPickerBlocks"
                 :columns="$blockPickerColumns"
                 :key="$key"
+                :no-search-results-message="$blockPickerNoSearchResultsMessage"
+                :searchable="$isBlockPickerSearchable"
+                :search-debounce="$blockPickerSearchDebounce"
+                :search-prompt="$blockPickerSearchPrompt"
                 :state-path="$statePath"
                 :width="$blockPickerWidth"
             >

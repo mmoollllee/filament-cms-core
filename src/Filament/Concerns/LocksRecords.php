@@ -48,7 +48,18 @@ trait LocksRecords
 {
     use GuardsRecordWrites;
 
-    /** Page opened: claim the record, or present the blocking modal. */
+    /**
+     * Page opened: claim the record, or present the blocking modal.
+     *
+     * The observer sends this right after the page loaded, and the listener rides
+     * the EDIT PAGE component: a render would rebuild the form the browser has
+     * only just built — every builder block and rich editor, and Filament's
+     * lazily loaded field components, whose definitions (since v5.10) can arrive
+     * after the morph has already initialised them ("textareaFormComponent is
+     * not defined"). A claimed record changes nothing in the DOM, so only a
+     * blocked one renders, for the modal. The dispatch is an effect and is sent
+     * either way.
+     */
     #[On('resourceLockObserver::init')]
     public function initResourceLock(): void
     {
@@ -58,7 +69,9 @@ trait LocksRecords
 
         $this->dispatch('enablePollingInResourceLockObserver');
 
-        $this->claimResourceLockOrBlock();
+        if ($this->claimResourceLockOrBlock()) {
+            $this->skipRender();
+        }
     }
 
     /**

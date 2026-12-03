@@ -15,8 +15,8 @@ use Mmoollllee\Cms\Support\Tenancy\CurrentTenant;
  * [contact_phone], [street], [postal_code], [city], [contact_address]); projects add
  * their own via the extension hook + configure the RichEditor merge-tag labels.
  *
- * Usage in Blade (rich text):
- *   {!! \Mmoollllee\Cms\Support\Shortcodes::render($html) !!}
+ * Usage in Blade (escaped text; rich text gets them through RichText::render()):
+ *   {!! \Mmoollllee\Cms\Support\Shortcodes::render(e($text)) !!}
  *
  * Project configuration (in a service provider's boot()):
  *   Shortcodes::extendDefaultsUsing(function (): void {
@@ -68,7 +68,17 @@ class Shortcodes
     protected static bool $booted = false;
 
     /**
-     * Replace all [shortcode] tokens in the given text.
+     * Replace the [shortcode] tokens in the text of the given string — never
+     * inside a tag.
+     *
+     * Handlers return HTML for the place of the token. In an attribute value — a
+     * link's title, say — that HTML ends the value at its first quote, and what
+     * follows turns into attributes of the tag: with `[logo class="onmouseover=…"]`
+     * an event handler. So a tag is passed over as a whole (quoted values may hold
+     * `>`), and a token can only start in the text.
+     *
+     * Expects text or HTML as a serializer writes it — TipTap, e(), an HTML
+     * sanitizer: attribute values quoted, `<` escaped in text and in values.
      */
     public static function render(?string $text): string
     {
@@ -79,8 +89,13 @@ class Shortcodes
         static::boot();
 
         return preg_replace_callback(
-            '/\[([a-z_-]+)(\s[^\]]*?)?\]/i',
+            '/<[a-z\/!?](?:"[^"]*+"|\'[^\']*+\'|[^"\'>]++)*+>|\[([a-z_-]+)(\s[^\]]*?)?\]/i',
             function (array $matches): string {
+                // A tag, passed over: no token starts inside it.
+                if ($matches[1] === null) {
+                    return $matches[0];
+                }
+
                 $name = strtolower($matches[1]);
                 $rawAttrs = trim($matches[2] ?? '');
 
@@ -90,7 +105,8 @@ class Shortcodes
 
                 return call_user_func(static::$handlers[$name], static::parseAttributes($rawAttrs));
             },
-            $text
+            $text,
+            flags: PREG_UNMATCHED_AS_NULL,
         );
     }
 

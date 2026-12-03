@@ -14,11 +14,14 @@ use Filament\Forms\Components\RichEditor\TipTapExtensions\MergeTagExtension;
 use Filament\Forms\Components\RichEditor\TipTapExtensions\RawHtmlMergeTagExtension;
 use Filament\Forms\Components\RichEditor\TipTapExtensions\RenderedCustomBlockExtension;
 use Filament\Forms\Components\RichEditor\TipTapExtensions\SmallExtension;
+use Illuminate\Support\Str;
 use Mmoollllee\Cms\Support\Media\MediaLibrary;
 use Mmoollllee\Cms\Tiptap\Marks\HtmlButton;
 use Mmoollllee\Cms\Tiptap\Marks\HtmlSpan;
 use Mmoollllee\Cms\Tiptap\Marks\LinkPicker;
 use Mmoollllee\Cms\Tiptap\Nodes\HtmlDiv;
+use Symfony\Component\HtmlSanitizer\HtmlSanitizer;
+use Symfony\Component\HtmlSanitizer\HtmlSanitizerConfig;
 use Tiptap\Core\Extension;
 use Tiptap\Extensions\TextAlign;
 use Tiptap\Marks\Bold;
@@ -62,6 +65,50 @@ class Renderer extends RichContentRenderer
         if (MediaLibrary::enabled()) {
             $this->plugins([MediaLibraryAttachmentPlugin::make()]);
         }
+    }
+
+    /**
+     * Sanitized HTML, like Filament's own toHtml(): through the app's sanitizer
+     * policy ({@see HtmlSanitizerConfig}, Filament's unless the app extends it),
+     * plus the markup this renderer's own extensions write and Filament's policy
+     * strips — links in every scheme the link mark keeps (`sms:` and `callto:`
+     * too) with their `wire:navigate` ({@see LinkPicker}), and editorial buttons
+     * with their class and type ({@see HtmlButton}).
+     *
+     * HTML that application code renders stays as it is: registered custom blocks,
+     * as in Filament, and — unlike Filament — registered merge-tag values, which
+     * carry markup a sanitizer strips (the encrypted contact links' tokens, the
+     * consent control's button). Content cannot pass for either: Filament turns
+     * every rendered block and raw merge tag that arrives in the content back into
+     * a plain node before it renders the registered ones, and node processors run
+     * after that.
+     */
+    public function toHtml(): string
+    {
+        $trusted = [];
+
+        $html = (clone $this)
+            ->processNodesUsing(function (object &$node) use (&$trusted): void {
+                if (! in_array($node->type, ['renderedCustomBlock', 'rawHtmlMergeTag'], true)) {
+                    return;
+                }
+
+                // Plain text, which no sanitizer policy alters or drops.
+                $placeholder = 'cms-trusted-html-'.Str::random(40);
+                $trusted[$placeholder] = $node->html ?? '';
+                $node->html = $placeholder;
+            })
+            ->toUnsafeHtml();
+
+        $config = app(HtmlSanitizerConfig::class);
+        $linkSchemes = [...$config->getAllowedLinkSchemes(), ...app(LinkPicker::class)->options['allowedProtocols']];
+
+        $sanitizer = new HtmlSanitizer($config
+            ->allowLinkSchemes(array_values(array_unique($linkSchemes)))
+            ->allowAttribute('wire:navigate', 'a')
+            ->allowElement('button', ['class', 'type']));
+
+        return strtr($sanitizer->sanitize($html), $trusted);
     }
 
     /**

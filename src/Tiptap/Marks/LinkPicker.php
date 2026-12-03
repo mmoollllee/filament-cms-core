@@ -53,6 +53,12 @@ class LinkPicker extends Link
 
         if (! $isAllowed) {
             $HTMLAttributes['href'] = '';
+        } elseif (is_string($HTMLAttributes['href'] ?? null)) {
+            // Written as a URL: no surrounding whitespace, inner whitespace encoded,
+            // as a browser sends it anyway. Editors type phone numbers with spaces
+            // (`tel:+49 731 123 45`, no-break ones when pasted), and the renderer's
+            // sanitizer drops a `tel:` or `mailto:` address with a raw one.
+            $HTMLAttributes['href'] = preg_replace(['/^\s+|\s+$/u', '/\s/u'], ['', '%20'], $HTMLAttributes['href']);
         }
 
         $attributes = HTML::mergeAttributes($this->options['HTMLAttributes'], $HTMLAttributes);

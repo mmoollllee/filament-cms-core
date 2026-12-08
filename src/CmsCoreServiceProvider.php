@@ -124,9 +124,14 @@ class CmsCoreServiceProvider extends ServiceProvider
     {
         // The content schema (contents/fragments/layout_presets/resource_locks/versions).
         // Publishable rather than auto-loaded: the existing apps already carry their
-        // own copies. A fresh consumer runs `php artisan vendor:publish
-        // --tag=cms-migrations` then migrate.
-        $this->publishesMigrations([__DIR__.'/../database/migrations' => database_path('migrations')], 'cms-migrations');
+        // own copies. filament-cms publishes the site layer's schema under the same
+        // tag (its cms:install runs it), and the two reference each other both ways —
+        // contents → tenants, redirects → contents. So the files keep their own names:
+        // only those dates interleave the two sets in a working order, where
+        // publishesMigrations() would date each package's files as a block, one wholly
+        // before the other. Unchanged names also let a later publish skip what an app
+        // already has. A host without the site layer migrates its own `tenants` first.
+        $this->publishes([__DIR__.'/../database/migrations' => database_path('migrations')], 'cms-migrations');
 
         // Default block views: `blocks::media.preview` (Filament builder previews) and
         // `<x-block::media>` (frontend render). Apps can override individual views by

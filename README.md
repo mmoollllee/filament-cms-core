@@ -38,7 +38,12 @@ Composer reads repositories from the ROOT composer.json only, so every app decla
 ones the engine's own dependencies need. `awcodes/richer-editor` comes from Filament's
 plugin registry and needs an `auth.json` with filamentphp.com credentials.
 
-The schema ships publish-only: `php artisan vendor:publish --tag=cms-migrations`.
+The schema ships publish-only, under the files' own names:
+`php artisan vendor:publish --tag=cms-migrations`. filament-cms publishes its site schema
+under the same tag; the two reference each other, and their dates put them in order. The
+engine's tables reference the host's `tenants` and `users`, so on a fresh database the
+host's migrations for them run first — dated earlier (the workbench's: 2026-01-01), or
+with the published files renamed to a later date.
 
 ## Embedding
 

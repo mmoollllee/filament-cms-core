@@ -42,8 +42,9 @@ class RichText
 
         // Both write markup a sanitizer strips (inline SVG, spamprotect tokens),
         // so they come after it: shortcodes fill in the text only, never a tag,
-        // and protectEmails() rebuilds the mailto:/tel: anchors from nothing but
-        // their address and label.
+        // and protectEmails() only swaps a mailto:/tel: anchor's address for an
+        // encrypted token — the rest of the anchor passed the sanitizer, or a
+        // registered block rendered it.
         $html = Shortcodes::render($html);
 
         return SpamprotectHtml::protectEmails($html);

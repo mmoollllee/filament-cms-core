@@ -13,10 +13,11 @@ use RalphJSmit\Filament\MediaLibrary\ImageGenerators\MediaLibraryItemImageGenera
  * yes, and the vendor's says yes as soon as `generated_conversions` carries a
  * single `true`. That column records that a conversion RAN, not that it
  * produced anything: the media library registers `responsive`/`800`/`400`/
- * `thumb` for every item it stores, videos and PDFs included, so an uploaded
- * MP4 ends up flagged for image derivatives that were never written. The tile
- * then renders `<img src=".../conversions/…-800.webp">` against a file that is
- * not on the disk — six logged 404s from one video in one editing session.
+ * `thumb` for every item it stores but an SVG or ICO, videos and PDFs
+ * included, so an uploaded MP4 ends up flagged for image derivatives that
+ * were never written. The tile then renders
+ * `<img src=".../conversions/…-800.webp">` against a file that is not on the
+ * disk — six logged 404s from one video in one editing session.
  *
  * Refusing those files here lets the picker fall back to the file-type icon,
  * which is what it already shows for every other non-image.

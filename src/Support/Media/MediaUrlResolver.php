@@ -82,12 +82,16 @@ final class MediaUrlResolver
      * Whether a conversion is both registered AND actually on disk.
      *
      * `hasGeneratedConversion()` reads the stored `generated_conversions` JSON,
-     * which records that a conversion RAN — not what it is called now. Change
-     * `cms.media.format` and every existing derivative keeps its old extension
-     * while the library derives the new one, so the registration stays true and
-     * every URL 404s until a regenerate finishes. The disk is the only honest
-     * answer, and falling back to the original is what this method's caller
-     * already promises for conversions that have not run yet.
+     * which records that a conversion RAN — not what it is called now, nor
+     * whether the file still gets it. Change `cms.media.format` and every
+     * existing derivative keeps its old extension while the library derives the
+     * new one, so the registration stays true and every URL 404s until a
+     * regenerate finishes. A conversion the file no longer gets — an SVG's,
+     * since the driver gives SVGs none, or one the app switched off — keeps its
+     * flag, while the library refuses to name its path (`InvalidConversion`).
+     * The registration and the disk are the honest answers, and falling back to
+     * the original is what this method's caller already promises for
+     * conversions that have not run yet.
      *
      * Memoized per request: a page renders the same media repeatedly, and the
      * check is a stat call (a billed HEAD on S3).
@@ -100,8 +104,8 @@ final class MediaUrlResolver
 
         $key = $media->getKey().'@'.$conversion;
 
-        return self::$conversionExists[$key] ??= Storage::disk($media->conversions_disk ?: $media->disk)
-            ->exists($media->getPathRelativeToRoot($conversion));
+        return self::$conversionExists[$key] ??= in_array($conversion, $media->getMediaConversionNames(), true)
+            && Storage::disk($media->conversions_disk ?: $media->disk)->exists($media->getPathRelativeToRoot($conversion));
     }
 
     /**
@@ -263,6 +267,13 @@ final class MediaUrlResolver
         }
 
         foreach ([CmsMediaLibraryDriver::RENDERED_CONVERSION, ''] as $conversion) {
+            // A conversion the app switched off keeps its srcset on the row,
+            // but the library refuses to name its files (InvalidConversion);
+            // the original-level set stands in until a prune drops it.
+            if ($conversion !== '' && ! in_array($conversion, $media->getMediaConversionNames(), true)) {
+                continue;
+            }
+
             $responsiveImages = $media->responsiveImages($conversion);
 
             if ($responsiveImages->files->isNotEmpty()) {
@@ -479,7 +490,8 @@ final class MediaUrlResolver
     /**
      * Whether the MIME type is a raster image the GD/Imagick pipeline can
      * process — SVG and ICO are image/* but not rasterizable, so neither
-     * srcset generation nor conversions (og crop) may run on them.
+     * srcset generation nor any conversion may run on them
+     * ({@see CmsMediaLibraryDriver}).
      */
     public static function isProcessableImageMime(?string $mime): bool
     {

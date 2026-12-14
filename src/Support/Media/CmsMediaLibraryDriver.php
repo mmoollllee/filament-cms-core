@@ -5,6 +5,7 @@ namespace Mmoollllee\Cms\Support\Media;
 use Filament\Facades\Filament;
 use Filament\Schemas\Components\Text;
 use Filament\Support\Exceptions\Halt;
+use Illuminate\Support\Str;
 use Mmoollllee\Cms\Cms;
 use Mmoollllee\Cms\Filament\Support\MediaUsageList;
 use RalphJSmit\Filament\Explore\Data\FileData;
@@ -58,10 +59,21 @@ class CmsMediaLibraryDriver extends MediaLibraryItemDriver
 
     /**
      * MIME type of the media whose conversions are being registered. The vendor
-     * calls the modify callbacks with the conversion only, so the register
-     * callback that runs first in the same pass notes it here.
+     * calls the modify callbacks with the conversion only, and asks the
+     * conversion switches with nothing at all, so the register callback that
+     * runs first in the same pass notes it here.
      */
     protected ?string $conversionMediaMimeType = null;
+
+    /**
+     * Its file extension, noted alongside: Spatie picks its SVG generator by
+     * extension as well as by MIME type, and an SVG with a long prolog is
+     * stored as text/xml or text/plain.
+     */
+    protected ?string $conversionMediaExtension = null;
+
+    /** Files no conversion should rasterize, whatever MIME type they were stored with. */
+    protected const UNRASTERIZABLE_EXTENSIONS = ['svg', 'svgz', 'ico'];
 
     protected function setUp(): void
     {
@@ -103,9 +115,11 @@ class CmsMediaLibraryDriver extends MediaLibraryItemDriver
                     : null
             )
             // Runs first in every registerMediaConversions() pass, before the
-            // vendor adds its conversions and calls the modify callbacks.
+            // vendor asks the conversion switches, adds its conversions and
+            // calls the modify callbacks.
             ->registerConversions(function (MediaLibraryItem $item, ?Media $media): void {
                 $this->conversionMediaMimeType = $media?->mime_type;
+                $this->conversionMediaExtension = $media === null ? null : Str::lower((string) $media->extension);
             })
             // A video's stills are cut by ffmpeg. The vendor makes `thumb`
             // synchronously, inside the upload request — where a PHP-FPM pool
@@ -136,6 +150,57 @@ class CmsMediaLibraryDriver extends MediaLibraryItemDriver
                 ...$components,
                 ...$this->usageInformation($file),
             ]);
+    }
+
+    /**
+     * The vendor adds `responsive`, `800`, `400` and `thumb` after the register
+     * callbacks, each behind one of these switches — the only place a driver
+     * can leave them out for a single file. What the app switched off stays
+     * off; a file that gets no conversions gets none of them
+     * ({@see convertsConversionMedia()}).
+     */
+    public function isConversionResponsiveEnabled(): bool
+    {
+        return parent::isConversionResponsiveEnabled() && $this->convertsConversionMedia();
+    }
+
+    public function isConversionMediumEnabled(): bool
+    {
+        return parent::isConversionMediumEnabled() && $this->convertsConversionMedia();
+    }
+
+    public function isConversionSmallEnabled(): bool
+    {
+        return parent::isConversionSmallEnabled() && $this->convertsConversionMedia();
+    }
+
+    public function isConversionThumbEnabled(): bool
+    {
+        return parent::isConversionThumbEnabled() && $this->convertsConversionMedia();
+    }
+
+    /**
+     * Whether the file of the current pass gets the frontend conversions. An
+     * image the pipeline cannot rasterize — SVG, ICO — gets none. Spatie's SVG
+     * generator draws the file at its viewBox size for every conversion (an
+     * SVG logo of 11223×7203 took about 17 s to import, and more memory than a
+     * queue worker has), and nothing would show the result: MediaUrlResolver
+     * hands out the original, and so does the Mediathek's preview. An ICO no
+     * generator reads at all. The extension decides as much as the MIME type:
+     * an SVG stored as text/xml would still reach the SVG generator. A video's
+     * stills and a PDF's page come from generators of their own, so they keep
+     * theirs.
+     */
+    protected function convertsConversionMedia(): bool
+    {
+        if (in_array($this->conversionMediaExtension, self::UNRASTERIZABLE_EXTENSIONS, true)) {
+            return false;
+        }
+
+        $mimeType = $this->conversionMediaMimeType;
+
+        return ! str_starts_with((string) $mimeType, 'image/')
+            || MediaUrlResolver::isProcessableImageMime($mimeType);
     }
 
     /**

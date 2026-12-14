@@ -8,6 +8,7 @@ use Filament\Facades\Filament;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
+use InvalidArgumentException;
 use Mmoollllee\Cms\Contracts\Tenant;
 use Mmoollllee\Cms\Filament\CmsPlugin;
 use Mmoollllee\Cms\Filament\Resources\Contents\CatchAllContentResource;
@@ -376,6 +377,50 @@ class Cms
     public static function hasLazyBlockForms(): bool
     {
         return static::$lazyBlockForms;
+    }
+
+    // -------------------------------------------------------------------------
+    //  RichEditor
+    // -------------------------------------------------------------------------
+
+    /** @var array<string, string> */
+    protected static array $buttonIcons = [];
+
+    /**
+     * Icons the RichEditor's button group offers besides its arrows and chevrons
+     * (name => label) — a phone on a `tel:` button, say. A name is an icon of the
+     * app's blade-icons set with the prefix `icon` (resources/icons/{name}.svg),
+     * the set the default icons come from:
+     *
+     *     Cms::registerButtonIcons(['phone' => 'Telefon', 'mail' => 'E-Mail']);
+     *
+     * They follow the defaults in the icon select. Repeated calls add up; a name
+     * registered again keeps its place and takes the new label. A button whose
+     * icon is not offered is drawn without one
+     * ({@see \Mmoollllee\Cms\Filament\RichEditor\IconOptions}).
+     *
+     * @param  array<string, string>  $icons
+     */
+    public static function registerButtonIcons(array $icons): void
+    {
+        // A plain list would offer its positions, 0 and 1, as icon names.
+        foreach (array_keys($icons) as $name) {
+            if (! is_string($name) || $name === '') {
+                throw new InvalidArgumentException("Cms::registerButtonIcons() takes icon names as keys and labels as values, e.g. ['phone' => 'Telefon'].");
+            }
+        }
+
+        static::$buttonIcons = array_replace(static::$buttonIcons, $icons);
+    }
+
+    /**
+     * The icons the app registered for the button group, without the defaults.
+     *
+     * @return array<string, string>
+     */
+    public static function buttonIcons(): array
+    {
+        return static::$buttonIcons;
     }
 
     // -------------------------------------------------------------------------
@@ -939,6 +984,7 @@ class Cms
         static::$menuLocations = null;
         static::$nestedMenus = false;
         static::$lazyBlockForms = false;
+        static::$buttonIcons = [];
         static::$notices = false;
         static::$footerTagline = null;
         static::$mediaLibraryDisabled = false;

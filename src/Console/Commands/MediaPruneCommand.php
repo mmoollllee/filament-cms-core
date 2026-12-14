@@ -40,6 +40,10 @@ use Throwable;
  *    0.27 GB of capped WebP. `MediaUrlResolver::srcset()` falls back to that
  *    set only when the conversion has none, so once the conversion has its
  *    own candidates the original-level ones are unreachable.
+ * 4. CONVERSIONS A FILE NO LONGER GETS — an SVG keeps the flags and srcset of
+ *    the conversions it got before the driver stopped converting SVGs, as does
+ *    any file after the app switched a conversion off. Their files go like
+ *    superseded ones, and the row's record of them goes with the files.
  *
  * Safety model: nothing is deleted that the database does not explicitly
  * disown. Expected file names are computed from the media rows themselves
@@ -99,6 +103,9 @@ class MediaPruneCommand extends Command
     /** @var array<int, array<int, string>> [media id] => files its original-level registration covers */
     protected array $supersededOriginalSrcsetPaths = [];
 
+    /** @var array<int, array{conversions: array<int, string>, paths: array<int, string>}> [media id] => conversions the row records but no longer gets, and their files */
+    protected array $unregisteredConversions = [];
+
     /** @var array<int, array{path: string, files: int, media_id: int}> private directories kept because they may hold a row's only copy */
     protected array $keptDirectories = [];
 
@@ -120,7 +127,7 @@ class MediaPruneCommand extends Command
         $this->collectStrayFiles();
         $this->collectOrphanedDirectories();
 
-        if ($this->orphans === []) {
+        if ($this->orphans === [] && $this->unregisteredConversions === []) {
             $this->info("Nothing to prune — {$this->scannedMedia} media row(s) and {$this->scannedDirectories} director(ies) are accounted for.");
         } else {
             $this->report();
@@ -140,7 +147,7 @@ class MediaPruneCommand extends Command
             return self::FAILURE;
         }
 
-        if ($this->orphans === []) {
+        if ($this->orphans === [] && $this->unregisteredConversions === []) {
             return self::SUCCESS;
         }
 
@@ -194,8 +201,10 @@ class MediaPruneCommand extends Command
                 );
 
                 $conversionsDiskName = $media->conversions_disk ?: $media->disk;
+                $conversions = $this->registeredConversions($media);
+                $unregistered = [];
 
-                if (($expected = $this->expectedConversionFiles($media)) !== null) {
+                if ($conversions !== null && ($expected = $this->expectedConversionFiles($media, $conversions)) !== null) {
                     $this->compare(
                         $conversionsDiskName,
                         $conversionsDisk,
@@ -203,34 +212,44 @@ class MediaPruneCommand extends Command
                         $expected,
                         'superseded conversion',
                     );
+
+                    $unregistered = $this->unregisteredConversionNames($media, $conversions);
                 }
 
                 $this->compare(
                     $conversionsDiskName,
                     $conversionsDisk,
                     $pathGenerator->getPathForResponsiveImages($media),
-                    $this->expectedResponsiveFiles($media),
+                    $this->expectedResponsiveFiles($media, $unregistered),
                     'stale srcset candidate',
                 );
+
+                if ($unregistered !== []) {
+                    $this->unregisteredConversions[$media->getKey()] = [
+                        'conversions' => $unregistered,
+                        'paths' => $this->existingCandidatePaths($media, $unregistered, $conversionsDisk, $pathGenerator->getPathForResponsiveImages($media)),
+                    ];
+                }
 
                 $this->collectSupersededOriginalSrcset(
                     $media,
                     $conversionsDiskName,
                     $conversionsDisk,
                     $pathGenerator->getPathForResponsiveImages($media),
+                    $unregistered,
                 );
             }
         });
     }
 
     /**
-     * File names the currently REGISTERED conversions would write for this
-     * media. Null when the conversions cannot be resolved (model gone, model
-     * class removed) — the files are then left alone rather than guessed at.
-     *
-     * @return array<int, string>|null
+     * The conversions the media's model REGISTERS for it today — the file
+     * names they would write are the ones its conversions directory may hold.
+     * Null when the conversions cannot be resolved (model gone, model class
+     * removed) — the files and the row's record are then left alone rather
+     * than guessed at.
      */
-    protected function expectedConversionFiles(Media $media): ?array
+    protected function registeredConversions(Media $media): ?ConversionCollection
     {
         // The library answers "no conversions" and "I cannot tell you" with the
         // same empty collection: ConversionCollection returns silently when the
@@ -246,7 +265,24 @@ class MediaPruneCommand extends Command
         }
 
         try {
-            return ConversionCollection::createForMedia($media)
+            return ConversionCollection::createForMedia($media);
+        } catch (Throwable $e) {
+            $this->warn("Media #{$media->getKey()}: conversions not resolvable ({$e->getMessage()}) — directory skipped.");
+
+            return null;
+        }
+    }
+
+    /**
+     * File names the registered conversions would write for this media. Null
+     * when one of them cannot name its file — the directory is then left alone.
+     *
+     * @return array<int, string>|null
+     */
+    protected function expectedConversionFiles(Media $media, ConversionCollection $conversions): ?array
+    {
+        try {
+            return $conversions
                 ->map(fn ($conversion) => $conversion->getConversionFile($media))
                 ->values()
                 ->all();
@@ -258,25 +294,71 @@ class MediaPruneCommand extends Command
     }
 
     /**
-     * Candidate file names registered on the media row. The column is keyed by
-     * conversion name; `media_library_original` holds candidates generated off
-     * the original itself.
+     * Candidate file names registered on the media row, except those of the
+     * conversions it no longer gets. The column is keyed by conversion name;
+     * `media_library_original` holds candidates generated off the original
+     * itself.
+     *
+     * @param  array<int, string>  $unregistered
+     * @return array<int, string>
+     */
+    protected function expectedResponsiveFiles(Media $media, array $unregistered = []): array
+    {
+        return Arr::flatten(Arr::pluck(Arr::except($media->responsive_images ?? [], $unregistered), 'urls'));
+    }
+
+    /**
+     * Conversions the row records — as generated, or with srcset candidates —
+     * that its model no longer registers for the file. The original-level
+     * srcset is no conversion and has its own rule.
      *
      * @return array<int, string>
      */
-    protected function expectedResponsiveFiles(Media $media): array
+    protected function unregisteredConversionNames(Media $media, ConversionCollection $conversions): array
     {
-        return Arr::flatten(Arr::pluck($media->responsive_images ?? [], 'urls'));
+        $recorded = array_unique([
+            ...array_keys($media->generated_conversions ?? []),
+            ...array_keys(Arr::except($media->responsive_images ?? [], [static::ORIGINAL_LEVEL])),
+        ]);
+
+        $registered = $conversions->map(fn ($conversion) => $conversion->getName())->all();
+
+        return array_values(array_diff($recorded, $registered));
+    }
+
+    /**
+     * The srcset candidates of the given conversions that are still on disk —
+     * the files that must be gone before the row stops recording them.
+     *
+     * @param  array<int, string>  $conversionNames
+     * @return array<int, string>
+     */
+    protected function existingCandidatePaths(Media $media, array $conversionNames, Filesystem $disk, string $directory): array
+    {
+        $fileNames = Arr::flatten(Arr::pluck(Arr::only($media->responsive_images ?? [], $conversionNames), 'urls'));
+
+        return array_values(array_filter(
+            array_map(fn (string $fileName): string => $directory.$fileName, $fileNames),
+            fn (string $path): bool => $disk->exists($path),
+        ));
     }
 
     /**
      * Candidates generated off the original while the rendered conversion has
      * its own. Unlike the other categories these ARE registered on the row, so
      * the registration is dropped along with the files — otherwise the next run
-     * would report them again and the column would point at nothing.
+     * would report them again and the column would point at nothing. A rendered
+     * conversion the file no longer gets justifies nothing: its candidates go
+     * in this run, and the original-level set is the srcset left.
+     *
+     * @param  array<int, string>  $unregistered
      */
-    protected function collectSupersededOriginalSrcset(Media $media, string $diskName, Filesystem $disk, string $directory): void
+    protected function collectSupersededOriginalSrcset(Media $media, string $diskName, Filesystem $disk, string $directory, array $unregistered = []): void
     {
+        if (in_array(CmsMediaLibraryDriver::RENDERED_CONVERSION, $unregistered, true)) {
+            return;
+        }
+
         $registered = $media->responsive_images ?? [];
 
         $originalLevel = $registered[static::ORIGINAL_LEVEL]['urls'] ?? [];
@@ -592,6 +674,20 @@ class MediaPruneCommand extends Command
 
     protected function report(): void
     {
+        if ($this->unregisteredConversions !== []) {
+            $this->line(count($this->unregisteredConversions).' media row(s) record conversions the file no longer gets ('.$this->unregisteredConversionList().') — dropped once their files are gone.');
+
+            if ($this->output->isVerbose()) {
+                foreach ($this->unregisteredConversions as $id => ['conversions' => $conversions]) {
+                    $this->line("  media #{$id}: ".implode(', ', $conversions));
+                }
+            }
+        }
+
+        if ($this->orphans === []) {
+            return;
+        }
+
         $rows = collect($this->orphans)
             ->groupBy('reason')
             ->map(fn ($group, $reason) => [$reason, $group->count(), $this->formatBytes((int) $group->sum('size'))])
@@ -711,10 +807,13 @@ class MediaPruneCommand extends Command
             return false;
         }
 
-        return $this->confirm(
-            'Delete '.count($this->orphans).' file(s), freeing '.$this->formatBytes($this->totalSize()).'?',
-            false,
-        );
+        $question = 'Delete '.count($this->orphans).' file(s), freeing '.$this->formatBytes($this->totalSize());
+
+        if ($this->unregisteredConversions !== []) {
+            $question .= ', and drop the record of conversions '.count($this->unregisteredConversions).' media row(s) no longer get ('.$this->unregisteredConversionList().')';
+        }
+
+        return $this->confirm($question.'?', false);
     }
 
     protected function prune(): int
@@ -759,6 +858,7 @@ class MediaPruneCommand extends Command
         // registration after a failed delete strands the files AND loses the
         // fallback srcset, which no rerun can rebuild.
         $this->forgetSupersededOriginalSrcset($deletedPaths);
+        $this->forgetUnregisteredConversions($deletedPaths);
 
         $this->info("Pruned {$deleted} file(s), freed {$this->formatBytes($freed)}.");
 
@@ -811,6 +911,49 @@ class MediaPruneCommand extends Command
             });
 
         $this->info(count($ids).' row(s) no longer register an original-level srcset.');
+    }
+
+    /** The conversions the rows no longer get, each named once. */
+    protected function unregisteredConversionList(): string
+    {
+        return implode(', ', array_unique(Arr::flatten(Arr::pluck($this->unregisteredConversions, 'conversions'))));
+    }
+
+    /**
+     * Removes the flags and srcset of conversions a row no longer gets, once
+     * their candidate files have left the disk. A flag has no file of its own
+     * to wait for: the library cannot name an unregistered conversion's path,
+     * and its file went as a superseded conversion.
+     *
+     * @param  array<string, true>  $deletedPaths
+     */
+    protected function forgetUnregisteredConversions(array $deletedPaths): void
+    {
+        $forgotten = 0;
+
+        foreach ($this->unregisteredConversions as $id => ['conversions' => $conversions, 'paths' => $paths]) {
+            // A candidate still on disk keeps its registration, or the file
+            // would be stranded with nothing left to report it.
+            if (array_diff_key(array_flip($paths), $deletedPaths) !== []) {
+                continue;
+            }
+
+            $media = Media::query()->find($id);
+
+            if ($media === null) {
+                continue;
+            }
+
+            $media->generated_conversions = Arr::except($media->generated_conversions ?? [], $conversions);
+            $media->responsive_images = Arr::except($media->responsive_images ?? [], $conversions);
+            $media->save();
+
+            $forgotten++;
+        }
+
+        if ($forgotten > 0) {
+            $this->info("{$forgotten} row(s) no longer record conversions their file does not get.");
+        }
     }
 
     protected function totalSize(): int

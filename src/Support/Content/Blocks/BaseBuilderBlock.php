@@ -20,6 +20,7 @@ use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Js;
 use Mmoollllee\Cms\Cms;
+use Mmoollllee\Cms\Support\Content\BlockIcon;
 use Mmoollllee\Cms\Contracts\Tenant;
 use Mmoollllee\Cms\Filament\Forms\BlockBuilder;
 use Mmoollllee\Cms\Filament\Forms\MediaField;
@@ -152,12 +153,15 @@ abstract class BaseBuilderBlock implements BuilderBlock
 
         $isSection = fn (array $arguments, Builder $component): bool => ($component->getRawState()[$arguments['item']]['type'] ?? null) === 'section';
 
-        $optionKeys = function (array $arguments, Builder $component) use ($isSection, $sectionSchema): array {
+        // A section is a container, never a card: icons are for the blocks inside.
+        $offersIcon = fn (array $arguments, Builder $component): bool => Cms::blockIcons() !== [] && ! $isSection($arguments, $component);
+
+        $optionKeys = function (array $arguments, Builder $component) use ($isSection, $sectionSchema, $offersIcon): array {
             $sectionKeys = $isSection($arguments, $component)
                 ? ['header_preset_ids', ...collect($sectionSchema())->map(fn ($field) => $field->getName())->all()]
                 : [];
 
-            return [...$sectionKeys, 'active', 'layout_preset_ids', 'anchor_id', 'heading'];
+            return [...$sectionKeys, ...($offersIcon($arguments, $component) ? ['icon'] : []), 'active', 'layout_preset_ids', 'anchor_id', 'heading'];
         };
 
         return Action::make('blockOptions')
@@ -183,6 +187,14 @@ abstract class BaseBuilderBlock implements BuilderBlock
                             ->selectablePlaceholder(false)
                             ->default('h2'),
                         ...($isSection($arguments, $component) ? [static::sectionHeaderPresetField($tenant)] : []),
+                        ...($offersIcon($arguments, $component) ? [
+                            Select::make('icon')
+                                ->label('Icon')
+                                ->options(BlockIcon::options())
+                                ->native(false)
+                                ->allowHtml()
+                                ->placeholder('kein Icon'),
+                        ] : []),
                         TextInput::make('anchor_id')
                             ->label('Anker-ID (für #-Links)')
                             ->maxLength(255),
@@ -297,6 +309,7 @@ abstract class BaseBuilderBlock implements BuilderBlock
             Hidden::make('layout_preset_ids'),
             Hidden::make('anchor_id'),
             Hidden::make('heading')->default('h2'),
+            Hidden::make('icon'),
         ];
     }
 

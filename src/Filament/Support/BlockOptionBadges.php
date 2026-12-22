@@ -7,7 +7,7 @@ use Mmoollllee\Cms\Support\Content\LayoutPresetResolver;
 /**
  * The badges a builder row shows for a block's option values: what the
  * "Block-Optionen" dialog holds (layout presets, header layout, background image,
- * anchor), readable in the row without opening the dialog. Rendered by the
+ * anchor; a picked icon replaces the row's block icon instead), readable in the row without opening the dialog. Rendered by the
  * package's builder override next to the row title.
  */
 final class BlockOptionBadges

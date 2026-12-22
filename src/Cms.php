@@ -423,6 +423,45 @@ class Cms
         return static::$buttonIcons;
     }
 
+    /** @var array<string, string> */
+    protected static array $blockIcons = [];
+
+    /**
+     * Icons a block may carry (name => label), picked in its "Block-Optionen":
+     * the icon of a card or a list entry. Names are icons of the app's
+     * blade-icons set with the prefix `icon` (resources/icons/{name}.svg), as for
+     * {@see registerButtonIcons()}:
+     *
+     *     Cms::registerBlockIcons(['leaf' => 'Blatt', 'paw-print' => 'Pfote']);
+     *
+     * Without any, the block options offer no icon. The text block draws its icon
+     * above eyebrow and title as `<span class="block-icon">` — the app styles it
+     * (a tinted circle, beside the text in a list). A block whose icon is no
+     * longer registered is drawn without one. Repeated calls add up.
+     *
+     * @param  array<string, string>  $icons
+     */
+    public static function registerBlockIcons(array $icons): void
+    {
+        foreach (array_keys($icons) as $name) {
+            if (! is_string($name) || $name === '') {
+                throw new InvalidArgumentException("Cms::registerBlockIcons() takes icon names as keys and labels as values, e.g. ['leaf' => 'Blatt'].");
+            }
+        }
+
+        static::$blockIcons = array_replace(static::$blockIcons, $icons);
+    }
+
+    /**
+     * The icons blocks may carry, in the order registered.
+     *
+     * @return array<string, string>
+     */
+    public static function blockIcons(): array
+    {
+        return static::$blockIcons;
+    }
+
     // -------------------------------------------------------------------------
     //  Template embeds
     // -------------------------------------------------------------------------
@@ -985,6 +1024,7 @@ class Cms
         static::$nestedMenus = false;
         static::$lazyBlockForms = false;
         static::$buttonIcons = [];
+        static::$blockIcons = [];
         static::$notices = false;
         static::$footerTagline = null;
         static::$mediaLibraryDisabled = false;

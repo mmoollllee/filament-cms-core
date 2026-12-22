@@ -14,9 +14,12 @@
     $heading = $data['heading'] ?? null;
     $resolvedTag = in_array($heading, ['h1', 'h2', 'h3']) ? $heading : 'h2';
     $renderedContent = \Mmoollllee\Cms\Support\Content\RichText::render(data_get($data, 'content'));
+    $icon = \Mmoollllee\Cms\Support\Content\BlockIcon::html($data['icon'] ?? null);
 @endphp
 
-<div {{ $attributes->class(['anim prose grid gap-4']) }} @if (filled($anchorId)) id="{{ $anchorId }}" @endif>
+<div {{ $attributes->class(['anim prose grid gap-4', 'has-block-icon' => filled($icon)]) }} @if (filled($anchorId)) id="{{ $anchorId }}" @endif>
+    {!! $icon !!}
+
     @if (filled($eyebrow) || filled($title))
         <x-site.section-header
             :eyebrow="$eyebrow"

@@ -271,13 +271,18 @@
                                     </ul>
                                 @endif
 
+                                {{-- cms:start (2b) the icon picked in the block options stands in for the block type's --}}
                                 @php
                                     $blockIcon = $block->getIcon();
+                                    $pickedIcon = \Mmoollllee\Cms\Support\Content\BlockIcon::svg(data_get($item->getRawState(), 'icon'), 'fi-icon fi-size-md fi-fo-builder-item-header-icon');
                                 @endphp
 
-                                @if ($hasBlockIcons && filled($blockIcon))
+                                @if ($hasBlockIcons && filled($pickedIcon))
+                                    {!! $pickedIcon !!}
+                                @elseif ($hasBlockIcons && filled($blockIcon))
                                     {{ \Filament\Support\generate_icon_html($blockIcon, attributes: (new \Filament\Support\View\ComponentAttributeBag)->class(['fi-fo-builder-item-header-icon'])) }}
                                 @endif
+                                {{-- cms:end --}}
 
                                 @if ($hasBlockLabels)
                                     <{{ $blockLabelHeadingTag }}

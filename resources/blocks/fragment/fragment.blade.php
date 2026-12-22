@@ -1,7 +1,8 @@
 {{-- Block: fragment — a reusable fragment (by slug) rendered inline, resolved through
-     the branding cascade; nothing when it is missing or empty, and nothing for a
-     fragment that is already being rendered further up (a fragment embedding
-     itself, directly or through another one, would otherwise recurse forever). --}}
+     the branding cascade ({@see FragmentBlock::renderSlug()}); nothing when it is
+     missing, empty or renders nothing, and nothing for a fragment that is already
+     being rendered further up (a fragment embedding itself, directly or through
+     another one, would otherwise recurse forever). --}}
 @props([
     'data' => [],
     'tenant' => null,
@@ -14,17 +15,15 @@
 @php
     use Mmoollllee\Cms\Support\Content\Blocks\fragment\FragmentBlock;
 
-    $slug = $data['slug'] ?? null;
-    $tenant = $tenant ?? app(\Mmoollllee\Cms\Support\Tenancy\CurrentTenant::class)->get();
-    $fragmentModel = \Mmoollllee\Cms\Cms::fragmentModel();
-
-    $fragment = (filled($slug) && $tenant !== null && $fragmentModel !== null)
-        ? $fragmentModel::resolveFragment($tenant, $slug)
-        : null;
+    $html = FragmentBlock::renderSlug(
+        $tenant ?? app(\Mmoollllee\Cms\Support\Tenancy\CurrentTenant::class)->get(),
+        $data['slug'] ?? null,
+        $content,
+    );
 @endphp
 
-@if ($fragment?->hasContent() && ! FragmentBlock::isRendering($fragment))
+@if ($html !== null)
     <div {{ $attributes->class(['anim']) }} @if (filled($anchorId)) id="{{ $anchorId }}" @endif>
-        {!! FragmentBlock::renderBlocks($fragment, $content, $tenant) !!}
+        {!! $html !!}
     </div>
 @endif

@@ -82,6 +82,32 @@ class FragmentBlock extends BaseBuilderBlock
     }
 
     /**
+     * A fragment by slug, rendered for the tenant's page — for a template that
+     * shows one in a fixed place (a note under the opening hours, a box in the
+     * menu), resolved through the branding cascade like the block. Null while the
+     * fragment is missing, empty or renders nothing, so the template can leave out
+     * the heading or wrapper that goes with it.
+     */
+    public static function renderSlug(?Tenant $tenant, ?string $slug, mixed $content = null): ?string
+    {
+        $fragmentModel = Cms::fragmentModel();
+
+        if ($tenant === null || $fragmentModel === null || blank($slug)) {
+            return null;
+        }
+
+        $fragment = $fragmentModel::resolveFragment($tenant, $slug);
+
+        if ($fragment === null) {
+            return null;
+        }
+
+        $html = static::renderBlocks($fragment, $content, $tenant);
+
+        return filled(trim($html)) ? $html : null;
+    }
+
+    /**
      * Whether the fragment is already being rendered further up the page — a
      * fragment block reached from inside it would start the loop again.
      */

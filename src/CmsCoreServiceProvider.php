@@ -214,6 +214,11 @@ class CmsCoreServiceProvider extends ServiceProvider
             // an update right after page load otherwise does — filling the console with
             // "builderFormComponent is not defined". Plain JS, no build step.
             ContentVersionedJs::make('filament-cms-async-morph-guard', __DIR__.'/../resources/js/async-morph-guard.js'),
+            // On every panel page as well: keeps the late answer to a parallel call — an
+            // upload field's files, a select's options — from undoing what happened
+            // meanwhile: a dialog that had opened closed without saving. A workaround until
+            // Livewire keeps the newer state itself: the file says when it can go.
+            ContentVersionedJs::make('filament-cms-stale-answer-guard', __DIR__.'/../resources/js/stale-answer-guard.js'),
             // Precompiled builder UX styles (inactive pill, preview interaction, inline
             // editing) — plain CSS, so every panel works without a custom vite theme.
             ContentVersionedCss::make('filament-cms-builder', __DIR__.'/../resources/css/builder.css'),

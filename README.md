@@ -91,6 +91,13 @@ engine's editor is in play, Tiptap's `link` mark resolves to the link picker's (
 title, `wire:navigate`) for the rest of that request; the app's other editors and renders
 keep theirs until then.
 
+## Guidelines for AI agents
+
+The package ships guidelines for [Laravel Boost](https://github.com/laravel/boost)
+([`resources/boost/guidelines`](resources/boost/guidelines)). An app that requires it alone
+runs `php artisan boost:update` once by hand and selects `mmoollllee/filament-cms-core`; as a
+Composer script the command never asks. Sites on filament-cms get them with that package's own.
+
 ## Assets
 
 `php artisan filament:assets` publishes the builder styles and the TipTap extensions.

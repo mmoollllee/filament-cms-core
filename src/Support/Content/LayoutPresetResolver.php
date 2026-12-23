@@ -11,7 +11,12 @@ use Mmoollllee\Cms\Models\LayoutPreset;
  * N+1 queries per page. This service preloads all preset IDs from the
  * block tree in a single query, then serves resolve() calls from cache.
  *
- * Called by the frontend controllers once per request before rendering. */
+ * Called by the frontend controllers once per request before rendering.
+ *
+ * The lookup goes by ID alone and does not ask for the tenant, nor do the builder's
+ * previews: the sites of an installation share their presets on purpose. A preset's tenant
+ * only narrows what the pickers offer ({@see LayoutPreset::scopeAvailableTo()}).
+ */
 class LayoutPresetResolver
 {
     /** @var array<int, string> Preset ID → CSS classes */

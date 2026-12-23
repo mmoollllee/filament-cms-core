@@ -37,7 +37,7 @@ class LayoutPresetForm
                     ->preload()
                     ->nullable()
                     // Presets are shared/global by default (leave empty). Assign a tenant only
-                    // to create a private, tenant-specific override.
+                    // to keep one out of the other tenants' pickers.
                     ->helperText('Leer = global verfügbar für alle Tenants.'),
             ]);
     }

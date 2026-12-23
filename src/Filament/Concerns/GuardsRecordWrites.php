@@ -190,11 +190,19 @@ trait GuardsRecordWrites
      */
     protected function lockableRecord(): ?Model
     {
-        if (! isset($this->record) || ! $this->record instanceof Model) {
-            return null;
-        }
+        $record = $this->guardedRecord();
 
-        return Locks::active($this->record) ? $this->record : null;
+        return Locks::active($record) ? $record : null;
+    }
+
+    /**
+     * The record this form writes, null while there is none (create pages). Filament's
+     * resource pages keep it in `$record`; a page that keeps it elsewhere, like the
+     * tenant settings, names it here.
+     */
+    protected function guardedRecord(): ?Model
+    {
+        return ($this->record ?? null) instanceof Model ? $this->record : null;
     }
 
     /**
@@ -205,14 +213,10 @@ trait GuardsRecordWrites
      */
     protected function currentRecordFingerprint(): ?string
     {
-        if (! isset($this->record) || ! $this->record instanceof Model) {
-            return null;
-        }
-
         // fresh() reads through the WRITE connection: on an install with a read
         // replica, comparing against a lagging replica could clear a write that
         // is only stale on paper — the one outcome this guard exists to stop.
-        $stored = $this->record->fresh();
+        $stored = $this->guardedRecord()?->fresh();
 
         if ($stored === null) {
             return null;

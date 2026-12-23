@@ -39,8 +39,12 @@ class SectionBlock extends BaseBuilderBlock
             ->title('title', placeholder: 'Titel', suffix: 'Sektion')
             ->schema([
                 ...static::optionHiddenFields(),
-                // Edited in the block options — kept here so they survive dehydration.
-                Hidden::make('background_image'),
+                // Edited in the block options — kept here so they survive dehydration. The
+                // image in the options' own field: whatever the browser sent, a picker saves
+                // the current tenant's files only, where a Hidden would save any item id.
+                static::sectionBackgroundImageField($tenant)
+                    ->hidden()
+                    ->dehydratedWhenHidden(),
                 Hidden::make('header_preset_ids'),
                 // Panel-only, never saved: set by the "Kopfbereich hinzufügen" link — and
                 // on load for a header that already has content, so clearing its intro

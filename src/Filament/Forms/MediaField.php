@@ -147,14 +147,16 @@ final class MediaField
                     $component->state($kept);
                 }
             })
-            // A form opened before someone deleted the file it then picks.
+            // A form opened before someone deleted the file it then picks. Only where
+            // the editor can see the message and pick again; a hidden picker's file (a
+            // section's background) is dropped on save, as it is on load.
             ->rule(fn (MediaPicker $component): Closure => function (string $attribute, mixed $value, Closure $fail) use ($component): void {
                 if (self::withoutMissing($value) !== $value) {
                     $fail($component->isMultiple()
                         ? 'Eine der gewählten Dateien wurde inzwischen gelöscht. Bitte wähle die Dateien neu aus.'
                         : 'Die gewählte Datei wurde inzwischen gelöscht. Bitte wähle eine andere aus.');
                 }
-            });
+            }, condition: fn (MediaPicker $component): bool => ! $component->isHidden());
     }
 
     /**

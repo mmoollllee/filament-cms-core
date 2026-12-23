@@ -213,14 +213,14 @@ abstract class BaseBuilderBlock implements BuilderBlock
                     ->all();
             })
             ->action(function (array $data, array $arguments, Builder $component) use ($optionKeys): void {
-                $state = $component->getState();
-                $uuid = $arguments['item'];
+                $keys = $optionKeys($arguments, $component);
 
-                foreach ($optionKeys($arguments, $component) as $key) {
-                    $state[$uuid]['data'][$key] = $data[$key] ?? null;
-                }
-
-                $component->state($state);
+                // Through the item's own fields, as Filament's edit action does: a field keeps
+                // its value in a form of its own (an upload a list of paths, a picker a key).
+                $component->getChildSchema($arguments['item'])?->fillPartially(
+                    [...array_fill_keys($keys, null), ...$data],
+                    $keys,
+                );
             });
     }
 

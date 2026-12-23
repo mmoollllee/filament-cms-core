@@ -85,11 +85,12 @@ builders only (`.fi-cms-builder`; the host's own keep Filament's look), the asyn
 guard, which keeps Livewire from morphing an element whose Alpine component is still loading
 (it acts only on an update that early), and the stale answer guard, which keeps the late
 answer to a parallel call — an upload field's files, a select's options — from undoing what
-arrived meanwhile, such as an open dialog. Livewire's `payload.max_nesting_depth` rises to 40
-where the app allows less, for the rich editors deep in the engine's blocks. Once the
-engine's editor is in play, Tiptap's `link` mark resolves to the link picker's (class,
-title, `wire:navigate`) for the rest of that request; the app's other editors and renders
-keep theirs until then.
+arrived meanwhile, such as an open dialog. A page whose calls the server refuses as expired
+(419) asks in German whether to load it anew, where Livewire asks in English. Livewire's
+`payload.max_nesting_depth` rises to 40 where the app allows less, for the rich editors deep
+in the engine's blocks. Once the engine's editor is in play, Tiptap's `link` mark resolves
+to the link picker's (class, title, `wire:navigate`) for the rest of that request; the app's
+other editors and renders keep theirs until then.
 
 ## Guidelines for AI agents
 

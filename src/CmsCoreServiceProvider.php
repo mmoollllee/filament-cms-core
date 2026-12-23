@@ -219,6 +219,10 @@ class CmsCoreServiceProvider extends ServiceProvider
             // meanwhile: a dialog that had opened closed without saving. A workaround until
             // Livewire keeps the newer state itself: the file says when it can go.
             ContentVersionedJs::make('filament-cms-stale-answer-guard', __DIR__.'/../resources/js/stale-answer-guard.js'),
+            // And the third one: a page whose calls the server refuses as expired — after a
+            // deploy, or once the session is gone — asks in German whether to load it anew,
+            // where Livewire asks in English.
+            ContentVersionedJs::make('filament-cms-expired-page', __DIR__.'/../resources/js/expired-page.js'),
             // Precompiled builder UX styles (inactive pill, preview interaction, inline
             // editing) — plain CSS, so every panel works without a custom vite theme.
             ContentVersionedCss::make('filament-cms-builder', __DIR__.'/../resources/css/builder.css'),

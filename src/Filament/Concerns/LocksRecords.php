@@ -6,6 +6,7 @@ use Blendbyte\FilamentResourceLock\Models\Concerns\HasLocks;
 use Filament\Notifications\Notification;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\On;
+use Livewire\Attributes\Renderless;
 use Mmoollllee\Cms\Support\FormFieldValidation;
 use Mmoollllee\Cms\Support\Locking\Locks;
 
@@ -56,11 +57,11 @@ trait LocksRecords
      * only just built — every builder block and rich editor, and Filament's
      * lazily loaded field components, whose definitions (since v5.10) can arrive
      * after the morph has already initialised them ("textareaFormComponent is
-     * not defined"). A claimed record changes nothing in the DOM, so only a
-     * blocked one renders, for the modal. The dispatch is an effect and is sent
-     * either way.
+     * not defined"). Nothing on the page shows the lock: the modal is the
+     * observer's and opens by the dispatched event, which is sent either way.
      */
     #[On('resourceLockObserver::init')]
+    #[Renderless]
     public function initResourceLock(): void
     {
         if ($this->lockableRecord() === null) {
@@ -69,22 +70,21 @@ trait LocksRecords
 
         $this->dispatch('enablePollingInResourceLockObserver');
 
-        if ($this->claimResourceLockOrBlock()) {
-            $this->skipRender();
-        }
+        $this->claimResourceLockOrBlock();
     }
 
     /**
      * Presence heartbeat: refresh our own lock, or — when the holder has left
      * in the meantime — claim the record and dismiss the modal.
      *
-     * Nothing in the DOM changes on the happy path, but this listener rides the
-     * EDIT PAGE component, so a re-render would rebuild the entire form (every
-     * builder block, every rich editor) and ship the whole snapshot back — four
-     * times a minute, per open tab. Rendering is therefore skipped unless the
-     * blocked state actually flipped.
+     * This listener rides the EDIT PAGE component as well, so a render would
+     * rebuild the entire form with every heartbeat, in every open tab. Hence the
+     * attribute, and not skipRender(), which holds for the whole request: a click
+     * that waited for an earlier answer goes out together with the heartbeat, and
+     * what it did would not show on the page.
      */
     #[On('resourceLockObserver::renewLock')]
+    #[Renderless]
     public function renewResourceLock(): void
     {
         if ($this->lockableRecord() === null) {
@@ -93,15 +93,7 @@ trait LocksRecords
 
         $wasBlocked = $this->blockedByResourceLock;
 
-        $claimed = $this->claimResourceLockOrBlock();
-
-        if ($wasBlocked === ! $claimed) {
-            $this->skipRender();
-
-            return;
-        }
-
-        if ($wasBlocked && $claimed) {
+        if ($this->claimResourceLockOrBlock() && $wasBlocked) {
             $this->dispatch('close-modal', id: self::RESOURCE_LOCK_MODAL);
 
             Notification::make()

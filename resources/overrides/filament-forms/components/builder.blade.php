@@ -34,6 +34,10 @@
          hands the picker each block's group, read with the protected getBlockGroup().
       6. engine marker — the root carries fi-cms-builder, under which builder.css styles
          the engine's builders and leaves every other Builder of the host app to Filament.
+      7. preview data — a preview gets what the block's fields would save (getStateSnapshot()),
+         where Filament hands it the raw state: that is whatever the browser sent, and a preview
+         resolving a media reference from it would show another tenant's file. Read through its
+         field, a picker only answers for files its driver finds in the current tenant.
 
     Dragging blocks between builders needs no view: it comes from
     mmoollllee/filament-builder-extensions (transferGroup()), which hooks into vendor markup
@@ -397,7 +401,8 @@
                                             'fi-interactive' => $hasInteractiveBlockPreviews,
                                         ])
                                     >
-                                        {{ $block->renderPreview($item->getRawState()) }}
+                                        {{-- cms: (7) the fields' state, not the raw state --}}
+                                        {{ $block->renderPreview($item->getStateSnapshot()) }}
                                     </div>
                                 @else
                                     {{-- cms:start (1) inline preview editing — replaces vendor's
@@ -418,7 +423,8 @@
                                         "
                                         class="fi-fo-builder-item-preview"
                                     >
-                                        {{ $block->renderPreview($item->getRawState()) }}
+                                        {{-- cms: (7) the fields' state, not the raw state --}}
+                                        {{ $block->renderPreview($item->getStateSnapshot()) }}
                                     </div>
 
                                     <div x-show="isEditing" x-cloak class="fi-fo-builder-item-inline-edit">

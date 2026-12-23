@@ -23,6 +23,12 @@ use Spatie\MediaLibrary\ResponsiveImages\ResponsiveImage;
  * disk URLs — so app-level UrlGenerator swaps (private-disk serve routes, for
  * example) apply everywhere automatically.
  *
+ * Resolving is not authorizing: a reference is looked up whatever tenant its item
+ * belongs to, because stored content may show media it inherits. What a browser
+ * sent has to be read through its field first (a picker finds the current
+ * tenant's files only) or be checked, as {@see MediaLibraryFileAttachmentProvider}
+ * does for the ids inside rich text.
+ *
  * Lookups are request-cached; {@see preload()} batches a whole content's refs
  * into one query before block rendering. Nothing keeps a resolved URL beyond
  * the request: the tenant cache holds pages as model payloads, not rendered
@@ -442,14 +448,14 @@ final class MediaUrlResolver
      * The item id a MediaPicker key hash stands for, or null when the string is
      * not one (legacy path, URL, anything else).
      *
-     * Filament renders builder block previews from the RAW form state —
-     * `Builder::renderPreview($item->getRawState())` — and a MediaPicker does not
-     * hold the item id there. It holds the picker's FileData key, encrypted:
-     * `base64(AES-256-CBC("media-library-item:<id>"))` with a fixed IV, which only
-     * collapses back to the id when the form is saved. Every ref shape reaching
-     * this class goes through normalize(), so resolving the hash here fixes the
-     * previews of all blocks at once — without it the hash falls through to the
-     * legacy-path branch and each preview renders `/storage/<hash>`.
+     * In the RAW form state a MediaPicker does not hold the item id. It holds the
+     * picker's FileData key, encrypted: `base64(AES-256-CBC("media-library-item:<id>"))`
+     * with a fixed IV, which only collapses back to the id when the state is read
+     * through the field — on save, and for the engine's block previews (the builder
+     * override hands them `getStateSnapshot()`). Code that reads raw state still
+     * meets the hash. Every ref shape reaching this class goes through normalize(),
+     * so resolving it here covers them all — without it the hash falls through to
+     * the legacy-path branch and renders `/storage/<hash>`.
      *
      * Cheap rejects come first: the hash is base64 over a binary ciphertext and so
      * never contains a dot, whereas legacy paths always carry a file extension and

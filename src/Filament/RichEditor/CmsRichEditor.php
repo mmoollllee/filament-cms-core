@@ -47,6 +47,10 @@ class CmsRichEditor
             ...($editsHtml ? [SourceCodePlugin::make()] : []),
             IdPlugin::make(),
             LinkPickerPlugin::make(),
+            // Before the embed: both nodes claim an <iframe> with the same priority, in
+            // PHP and in JS, and the first one registered wins. The embed takes any
+            // iframe, and knows neither its category nor its `data-src`.
+            ...($consentEnabled ? [ConsentIframePlugin::make()] : []),
             EmbedPlugin::make(),
             // Keeps class-carrying <div>/<span> HTML intact through TipTap's
             // HTML→JSON→HTML roundtrip (the blocks' HTML tab depends on it), and
@@ -102,7 +106,6 @@ class CmsRichEditor
         $embedGroup = ['undo', 'redo', ...($editsHtml ? ['sourceCode'] : []), 'customBlocks', 'embed', 'mergeTags'];
 
         if ($consentEnabled) {
-            $plugins[] = ConsentIframePlugin::make();
             array_splice($embedGroup, array_search('embed', $embedGroup, true) + 1, 0, 'consentIframe');
         }
 

@@ -5,6 +5,9 @@ const reservedDivClasses = [
     'grid-layout',
     'grid-column',
     'ProseMirror-focused',
+    // Written by the consent iframe itself, around its <iframe> (see HtmlDiv.php).
+    'consent-message--wrapper',
+    'consent-iframe-wrapper',
 ]
 
 export default Node.create({

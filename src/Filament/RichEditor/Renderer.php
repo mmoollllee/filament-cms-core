@@ -20,6 +20,7 @@ use Mmoollllee\Cms\Tiptap\Marks\HtmlButton;
 use Mmoollllee\Cms\Tiptap\Marks\HtmlSpan;
 use Mmoollllee\Cms\Tiptap\Marks\LinkPicker;
 use Mmoollllee\Cms\Tiptap\Nodes\HtmlDiv;
+use Mmoollllee\FilamentConsentControl\Filament\ConsentIframePlugin;
 use Symfony\Component\HtmlSanitizer\HtmlSanitizer;
 use Symfony\Component\HtmlSanitizer\HtmlSanitizerConfig;
 use Tiptap\Core\Extension;
@@ -65,6 +66,12 @@ class Renderer extends RichContentRenderer
         if (MediaLibrary::enabled()) {
             $this->plugins([MediaLibraryAttachmentPlugin::make()]);
         }
+
+        // As in CmsRichEditor: a node the editor writes and the renderer does not
+        // know disappears from the page.
+        if (class_exists(ConsentIframePlugin::class)) {
+            $this->plugins([ConsentIframePlugin::make()]);
+        }
     }
 
     /**
@@ -72,8 +79,9 @@ class Renderer extends RichContentRenderer
      * policy ({@see HtmlSanitizerConfig}, Filament's unless the app extends it),
      * plus the markup this renderer's own extensions write and Filament's policy
      * strips — links in every scheme the link mark keeps (`sms:` and `callto:`
-     * too) with their `wire:navigate` ({@see LinkPicker}), and editorial buttons
-     * with their class and type ({@see HtmlButton}).
+     * too) with their `wire:navigate` ({@see LinkPicker}), editorial buttons with
+     * their class and type ({@see HtmlButton}), and, with the consent package
+     * installed, its blocked iframes ({@see ConsentIframeSanitizer}).
      *
      * HTML that application code renders stays as it is: registered custom blocks,
      * as in Filament, and — unlike Filament — registered merge-tag values, which
@@ -103,12 +111,16 @@ class Renderer extends RichContentRenderer
         $config = app(HtmlSanitizerConfig::class);
         $linkSchemes = [...$config->getAllowedLinkSchemes(), ...app(LinkPicker::class)->options['allowedProtocols']];
 
-        $sanitizer = new HtmlSanitizer($config
+        $config = $config
             ->allowLinkSchemes(array_values(array_unique($linkSchemes)))
             ->allowAttribute('wire:navigate', 'a')
-            ->allowElement('button', ['class', 'type']));
+            ->allowElement('button', ['class', 'type']);
 
-        return strtr($sanitizer->sanitize($html), $trusted);
+        if (class_exists(ConsentIframePlugin::class)) {
+            $config = ConsentIframeSanitizer::allowIn($config);
+        }
+
+        return strtr((new HtmlSanitizer($config))->sanitize($html), $trusted);
     }
 
     /**

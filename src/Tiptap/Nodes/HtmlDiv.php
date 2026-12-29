@@ -46,7 +46,16 @@ class HtmlDiv extends Node
                     $classes = explode(' ', $class);
 
                     // Reject divs handled by other extensions.
-                    $reservedClasses = ['lead', 'grid-layout', 'grid-column', 'ProseMirror-focused'];
+                    $reservedClasses = [
+                        'lead',
+                        'grid-layout',
+                        'grid-column',
+                        'ProseMirror-focused',
+                        // Written by the consent iframe itself, around its <iframe>: kept as
+                        // a div of its own, it would gain another wrapper with every save.
+                        'consent-message--wrapper',
+                        'consent-iframe-wrapper',
+                    ];
 
                     if (array_intersect($classes, $reservedClasses) !== []) {
                         return false;

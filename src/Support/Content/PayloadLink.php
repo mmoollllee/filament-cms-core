@@ -17,6 +17,9 @@ use Mmoollllee\Cms\Fields\LinkFields;
  *
  *     @endif
  *
+ * The form shows the text passed to `labelOr()` in the empty label field once
+ * the kit knows it: `LinkFields::make('link')->fallbackLabel('Mehr erfahren')`.
+ *
  * `attributes()` carries href, title, rel, wire:navigate and the editor's
  * custom CSS classes (merged into any passed class list); pass
  * `withClass: false` where the custom classes must not apply (e.g. a linked

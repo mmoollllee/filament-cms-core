@@ -17,6 +17,7 @@ use Illuminate\Support\Js;
 use Livewire\Livewire;
 use Mmoollllee\Cms\Cms;
 use Mmoollllee\Cms\Contracts\HasSeoDefaults;
+use Mmoollllee\Cms\Fields\LinkFields;
 use Mmoollllee\Cms\Fields\PageHeaderFields;
 use Mmoollllee\Cms\Fields\SeoFields;
 use Mmoollllee\Cms\Filament\Resources\Contents\Pages\CreateContent;
@@ -124,6 +125,23 @@ it('leaves the SEO fields without a placeholder for a tenant that knows no defau
         ->and(isMarkedForTheKey($fields['meta.seo_title']))->toBeFalse()
         ->and($fields['meta.seo_description']->getPlaceholder())->toBeNull()
         ->and(isMarkedForTheKey($fields['meta.seo_description']))->toBeFalse();
+});
+
+it('shows the label a template falls back to in the empty label of a link and marks it for the key', function () {
+    $fields = fieldsOfEngineForm(engineForm()->components(
+        LinkFields::make('payload.link')->fallbackLabel('Zum Beitrag')->toArray(),
+    ));
+
+    expect($fields['payload.link_label']->getPlaceholder())->toBe('Zum Beitrag')
+        ->and(isMarkedForTheKey($fields['payload.link_label']))->toBeTrue();
+});
+
+it('shows an example in the label of a link while the site names no fallback', function () {
+    // Only the template knows what it prints for an empty label: nothing to take over.
+    $fields = fieldsOfEngineForm(engineForm()->components(LinkFields::make('payload.link')->toArray()));
+
+    expect($fields['payload.link_label']->getPlaceholder())->toBe('z. B. Mehr erfahren')
+        ->and(isMarkedForTheKey($fields['payload.link_label']))->toBeFalse();
 });
 
 it('names the option that applies in an empty select and fills none in', function (Closure $form, array $state, string $field, string $applies) {

@@ -22,10 +22,17 @@ use Mmoollllee\Cms\Filament\Forms\ContentPathSuggestions;
  *     // payload.link_title, payload.link_class, payload.link_rel
  *
  * Render the stored values with {@see \Mmoollllee\Cms\Support\Content\PayloadLink}.
+ * If the template prints a text of its own for a link without a label
+ * (`$link->labelOr('Mehr erfahren')`), name it here as well, so the editor
+ * sees what an empty label leads to:
+ *
+ *     LinkFields::make('payload.link')->fallbackLabel('Mehr erfahren')->toArray()
  */
 class LinkFields extends FieldKit
 {
     protected string $base = 'link';
+
+    protected ?string $fallbackLabel = null;
 
     public static function make(string $base = 'link'): static
     {
@@ -33,6 +40,19 @@ class LinkFields extends FieldKit
         $kit->base = $base;
 
         return $kit;
+    }
+
+    /**
+     * The text the site's template prints while the label is empty: the
+     * argument of {@see \Mmoollllee\Cms\Support\Content\PayloadLink::labelOr()}.
+     * The label field shows it as its placeholder, and the right arrow key
+     * takes it over. Without it the field shows an example only.
+     */
+    public function fallbackLabel(?string $label): static
+    {
+        $this->fallbackLabel = $label;
+
+        return $this;
     }
 
     /**
@@ -51,7 +71,7 @@ class LinkFields extends FieldKit
 
             'label' => TextInput::make("{$base}_label")
                 ->label('Button-Beschriftung')
-                ->placeholder('Mehr erfahren'),
+                ->fallbackPlaceholder($this->fallbackLabel, example: 'z. B. Mehr erfahren'),
 
             'wire_navigate' => Checkbox::make("{$base}_wire_navigate")
                 ->label('wire:navigate (SPA-Navigation ohne Neuladen)')

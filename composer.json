@@ -51,6 +51,14 @@
         {
             "type": "vcs",
             "url": "https://github.com/mmoollllee/filament-fallback-placeholder"
+        },
+        {
+            "type": "vcs",
+            "url": "https://github.com/mmoollllee/filament-consent-control"
+        },
+        {
+            "type": "vcs",
+            "url": "https://github.com/mmoollllee/laravel-consent-control"
         }
     ],
     "config": {
@@ -65,6 +73,7 @@
         "orchestra/testbench": "^10.0",
         "pestphp/pest": "^4.4",
         "pestphp/pest-plugin-laravel": "^4.1",
+        "mmoollllee/filament-consent-control": "^0.2",
         "mockery/mockery": "^1.6"
     },
     "autoload-dev": {

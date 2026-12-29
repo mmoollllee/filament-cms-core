@@ -78,13 +78,15 @@ class ButtonGroupBlock extends RichContentCustomBlock
                         Select::make('variant')
                             ->label('Stil')
                             ->options(static::BUTTON_VARIANTS)
-                            ->default('primary')
-                            ->columnSpan(3),
+                            ->columnSpan(3)
+                            ->native(false)
+                            ->fallbackPlaceholder(static::BUTTON_VARIANTS['primary']),
                         Select::make('size')
                             ->label('Größe')
                             ->options(static::BUTTON_SIZES)
-                            ->default('md')
-                            ->columnSpan(3),
+                            ->columnSpan(3)
+                            ->native(false)
+                            ->fallbackPlaceholder(static::BUTTON_SIZES['md']),
                         Select::make('icon')
                             ->label('Icon')
                             ->placeholder('Kein Icon')
@@ -97,9 +99,10 @@ class ButtonGroupBlock extends RichContentCustomBlock
                                 'after' => 'Nach dem Text',
                                 'before' => 'Vor dem Text',
                             ])
-                            ->default('after')
                             ->visible(fn (Get $get): bool => filled($get('icon')))
-                            ->columnSpan(3),
+                            ->columnSpan(3)
+                            ->native(false)
+                            ->fallbackPlaceholder('Nach dem Text'),
                     ])
                     ->itemLabel(fn (?array $state): string => $state['label'] ?? 'Button')
                     ->hiddenLabel()
@@ -117,7 +120,8 @@ class ButtonGroupBlock extends RichContentCustomBlock
                         'center' => 'Zentriert',
                         'end' => 'Rechts',
                     ])
-                    ->default('start'),
+                    ->native(false)
+                    ->fallbackPlaceholder('Links'),
             ]);
     }
 

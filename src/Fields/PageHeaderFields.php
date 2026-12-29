@@ -35,16 +35,16 @@ class PageHeaderFields extends FieldKit
             'size' => Select::make('payload.hero.size')
                 ->label('Darstellung')
                 ->options(['kompakt' => 'Kompakt', 'gross' => 'Groß (Hero)'])
-                ->default('kompakt')
-                ->selectablePlaceholder(false)
                 ->native(false)
-                ->live(),
+                ->live()
+                // Empty is saved empty and means compact: the header is large only where it says so.
+                ->fallbackPlaceholder('Kompakt'),
             'title' => TextInput::make('payload.hero.title')
                 ->label('Titel')
                 ->helperText('Ausfüllen, um abweichenden Titel im Header zu zeigen.')
-                // Live placeholder mirrors the page title (the header falls back to it when empty).
-                ->placeholder(fn (Get $get): ?string => $get('title'))
-                ->maxLength(255),
+                ->maxLength(255)
+                // The header falls back to the page title while this is empty.
+                ->fallbackPlaceholder(fn (Get $get): ?string => $get('title')),
             'subtitle' => Textarea::make('payload.hero.subtitle')
                 ->label('Untertitel')
                 ->rows(3)

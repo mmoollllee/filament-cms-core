@@ -59,8 +59,9 @@ class MediaBlock extends BaseBuilderBlock
                         'medium' => 'Mittel (empfohlen)',
                         'low' => 'Niedrig (kleinste Datei)',
                     ])
-                    ->default('medium')
-                    ->visible(fn (Get $get): bool => static::usesLegacyVideoPipeline($get)),
+                    ->visible(fn (Get $get): bool => static::usesLegacyVideoPipeline($get))
+                    ->native(false)
+                    ->fallbackPlaceholder('Mittel (empfohlen)'),
                 Toggle::make('video_keep_audio')
                     ->label('Audio beibehalten')
                     ->default(true)

@@ -26,7 +26,8 @@ preview, versions, editorial locking, fragments and the media integration.
     "repositories": [
         { "type": "vcs", "url": "https://github.com/mmoollllee/filament-cms-core" },
         { "type": "composer", "url": "https://packages.filamentphp.com/composer" },
-        { "type": "vcs", "url": "https://github.com/mmoollllee/filament-builder-extensions" }
+        { "type": "vcs", "url": "https://github.com/mmoollllee/filament-builder-extensions" },
+        { "type": "vcs", "url": "https://github.com/mmoollllee/filament-fallback-placeholder" }
     ],
     "require": {
         "mmoollllee/filament-cms-core": "^0.26"

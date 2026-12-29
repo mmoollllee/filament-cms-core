@@ -17,7 +17,8 @@ use Mmoollllee\Cms\Support\Tenancy\CurrentTenant;
  *
  * The title/description inputs show the frontend fallbacks as placeholders (what the
  * page uses when the override is empty), mirroring the tenant's SEO defaults — so an
- * empty field visibly means "inherit the default".
+ * empty field visibly means "inherit the default", and the right arrow key takes the
+ * default over to edit it (`fallbackPlaceholder()`).
  *
  */
 class SeoFields extends FieldKit
@@ -32,17 +33,17 @@ class SeoFields extends FieldKit
             'seo_title' => TextInput::make('meta.seo_title')
                 ->label('SEO-Titel')
                 ->maxLength(70)
+                ->helperText('Überschreibt den Standard-Seitentitel in Suchergebnissen. Leer = Standard (siehe Platzhalter).')
                 // Placeholder is the frontend's actual title composition, live from the
                 // title field — same source (InheritsBranding) the layout renders with.
-                ->placeholder(fn (Get $get): ?string => $defaults?->frontendTitleForValues($get('title'), $get('path')))
-                ->helperText('Überschreibt den Standard-Seitentitel in Suchergebnissen. Leer = Standard (siehe Platzhalter).'),
+                ->fallbackPlaceholder(fn (Get $get): ?string => $defaults?->frontendTitleForValues($get('title'), $get('path'))),
             'seo_description' => Textarea::make('meta.seo_description')
                 ->label('SEO-Beschreibung')
                 ->rows(2)
                 ->maxLength(200)
+                ->columnSpanFull()
                 // Placeholder mirrors the tenant's default SEO description used on the frontend.
-                ->placeholder($defaults?->resolvedDefaultSeoDescription())
-                ->columnSpanFull(),
+                ->fallbackPlaceholder($defaults?->resolvedDefaultSeoDescription()),
             'og_image' => MediaField::image(
                 'meta.og_image',
                 legacyDirectory: $tenant ? "tenants/{$tenant->site_key}/seo" : null,

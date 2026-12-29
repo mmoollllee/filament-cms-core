@@ -7,6 +7,7 @@ use Illuminate\Support\Str;
 use Mmoollllee\Cms\Cms;
 use Mmoollllee\Cms\Support\Media\MediaLibrary;
 use Mmoollllee\Cms\Support\Media\MediaUrlResolver;
+use Mmoollllee\Cms\Support\Media\ReplacedMedia;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
 use Throwable;
 
@@ -232,7 +233,8 @@ final class MediaReferenceScanner
 
     /**
      * The library items behind media ids met by URL — one query for the ids
-     * this scanner has not looked up yet; files of other models do not count.
+     * this scanner has not looked up yet, a second one for those of replaced
+     * files; files of other models do not count.
      *
      * @param  array<int, int>  $mediaIds
      * @return array<int, int>
@@ -248,6 +250,9 @@ final class MediaReferenceScanner
                 ->where('model_type', MediaLibrary::ITEM_MORPH_ALIAS)
                 ->pluck('model_id', 'id')
                 ->all();
+
+            // A link to a file replaced since still leads to its item.
+            $found += ReplacedMedia::itemIds(array_values(array_diff($unknown, array_keys($found))));
 
             foreach ($unknown as $mediaId) {
                 $this->itemOfMedia[$mediaId] = isset($found[$mediaId]) ? (int) $found[$mediaId] : null;

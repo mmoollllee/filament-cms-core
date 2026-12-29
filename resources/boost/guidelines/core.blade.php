@@ -18,6 +18,14 @@
 - Build media fields with `MediaField`, and never keep a media item's ID in a `Hidden` field: only `MediaField` checks that the file belongs to the tenant. With the media library active, the alt text comes from there (`MediaUrlResolver::alt()`).
 - If a block shows content that is maintained elsewhere, link there from its preview (`ManagementLinks`, `<x-cms::manage-link>`).
 
+## Defaults in Forms
+
+- In the form of a block or a content type, show the value that applies while a field is empty, a default or an inherited one, as its placeholder: `->fallbackPlaceholder($value)`, not `->default($value)`. In a text field the right arrow key takes it over as input. A select needs `native(false)` and is given the label of the option. A field without a placeholder, a checkbox or a toggle, keeps its `default()`.
+- Such a field is saved empty. Fall back to the same value where it is printed or used (`$data['size'] ?? 'md'`), so that a later change of the default reaches the content saved before.
+- A placeholder that follows another field needs that field to report its change (`live()`), and in a select a `key()` on the section around it: rules 6 and 7 in `vendor/mmoollllee/filament-fallback-placeholder/README.md`.
+- Examples and hints ("z. B. …", "Kein Icon") are no defaults: they stay a plain `placeholder()`.
+- With `LinkFields`, name the text the template prints for a link without a label (`$link->labelOr('Mehr erfahren')`): `->fallbackLabel('Mehr erfahren')`.
+
 ## Query and Print Content
 
 - Query content for the frontend with `visibleTo($tenant, request()->user())`. It keeps to the tenant and to what is published; editors see unpublished entries in the preview only.

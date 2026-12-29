@@ -5,7 +5,9 @@ namespace Mmoollllee\Cms;
 use Filament\Resources\Events\RecordCreated;
 use Filament\Resources\Events\RecordUpdated;
 use Filament\Support\Facades\FilamentAsset;
+use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Foundation\Http\Kernel;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
@@ -19,6 +21,7 @@ use Mmoollllee\Cms\Contracts\AddressReservations;
 use Mmoollllee\Cms\Filament\Concerns\ManagesDrafts;
 use Mmoollllee\Cms\Filament\Resources\Contents\TenantScopedContentResource;
 use Mmoollllee\Cms\Filament\Support\MediaDeleteActions;
+use Mmoollllee\Cms\Http\Middleware\RedirectReplacedMedia;
 use Mmoollllee\Cms\Sites\ContentBlueprintRegistry;
 use Mmoollllee\Cms\Sites\SiteExtensionRegistry;
 use Mmoollllee\Cms\Support\Assets\ContentVersionedCss;
@@ -39,6 +42,7 @@ use Mmoollllee\Cms\Support\Media\MediaReferences;
 use Mmoollllee\Cms\Support\Media\MediaUrlResolver;
 use Mmoollllee\Cms\Support\Media\MetadataFreeFilesystem;
 use Mmoollllee\Cms\Support\Media\PrivateMediaPaths;
+use Mmoollllee\Cms\Support\Media\ReplacedMedia;
 use Mmoollllee\Cms\Support\Media\UploadLimits;
 use Mmoollllee\Cms\Support\Preview\PreviewMode;
 use Mmoollllee\Cms\Support\Routing\NoAddressReservations;
@@ -348,10 +352,10 @@ class CmsCoreServiceProvider extends ServiceProvider
     /**
      * The CMS's media processing, for an app that hands its library to it:
      * lean derivatives and placeholders, web videos, the delete guard on the
-     * library's dialogs and model, unguessable file paths, upload limits. All
-     * of it reaches every library file, delete dialog and upload of the app,
-     * not only the CMS's fields — so a host app with a media setup of its own
-     * leaves it off.
+     * library's dialogs and model, unguessable file paths, addresses that
+     * outlive a replaced file, upload limits. All of it reaches every library
+     * file, delete dialog and upload of the app, not only the CMS's fields — so
+     * a host app with a media setup of its own leaves it off.
      */
     protected function registerMediaPipeline(): void
     {
@@ -399,6 +403,14 @@ class CmsCoreServiceProvider extends ServiceProvider
         $mediaModel::creating(function (Media $media): void {
             LibraryVideos::forgetCarriedStatus($media);
             PrivateMediaPaths::prepareNewMedia($media);
+            ReplacedMedia::rememberPredecessors($media);
+        });
+
+        // A replaced file's address keeps leading to the item's current file.
+        $this->callAfterResolving(HttpKernel::class, function (HttpKernel $kernel): void {
+            if ($kernel instanceof Kernel) {
+                $kernel->pushMiddleware(RedirectReplacedMedia::class);
+            }
         });
 
         // 128 MB uploads by default (media library and Livewire alike), unless

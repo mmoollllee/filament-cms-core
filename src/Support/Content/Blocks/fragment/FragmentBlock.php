@@ -116,6 +116,12 @@ class FragmentBlock extends BaseBuilderBlock
         return isset(self::$rendering[$fragment->getKey()]);
     }
 
+    /** Whether any fragment is being rendered: its blocks are not the page's own. */
+    public static function isRenderingAny(): bool
+    {
+        return self::$rendering !== [];
+    }
+
     /**
      * The fragment's blocks, rendered like a page's — for the tenant whose page
      * embeds it, not the one it is inherited from. The fragment counts as in

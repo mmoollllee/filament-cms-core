@@ -22,6 +22,9 @@ use Mmoollllee\Cms\Support\SpamprotectHtml;
  */
 class RichText
 {
+    /** What {@see rendersAsWritten()} takes for text as the editor holds it. */
+    protected const TAGS_RENDERED_AS_WRITTEN = ['p', 'br', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'blockquote', 'strong', 'b', 'em', 'i', 'u', 's', 'sub', 'sup', 'a'];
+
     /**
      * Sanitized HTML for a stored value, whoever wrote it: a value holds whatever
      * a client sent, a hand-made Livewire update included.
@@ -84,6 +87,60 @@ class RichText
 
         // A regex failure must never answer "blank" — the answer may hide a field.
         return $rest === '';
+    }
+
+    /**
+     * Whether the website shows a stored value as the editor holds it: text, headings, lists,
+     * plain links and inline formatting, nothing else. Rendering changes the rest: it draws
+     * custom blocks, fills in shortcodes and merge tags, protects addresses, resolves pictures
+     * and keeps markup the editor has no button for. A text for which this is true can be read
+     * back from the page it was rendered into; any other loses what it was made from.
+     *
+     * Errs on the side of "no": a text wrongly taken for changed is merely edited in its form.
+     */
+    public static function rendersAsWritten(string|array|null $content): bool
+    {
+        $html = static::editorHtml($content);
+
+        if (blank($html)) {
+            return true;
+        }
+
+        // Tokens that rendering replaces: shortcodes, merge tags and the addresses it protects.
+        if (preg_match('/\[|\{\{|mailto:|tel:/i', $html) === 1) {
+            return false;
+        }
+
+        // The alignment a text has anyway.
+        $html = preg_replace('/\sstyle="text-align:\s*(?:start|left);?"/i', '', $html);
+
+        if (($html === null) || (strip_tags($html, self::TAGS_RENDERED_AS_WRITTEN) !== $html)) {
+            return false;
+        }
+
+        // No attribute but where a link leads: the editor's own nodes carry others, and so
+        // does markup the editor has no button for.
+        preg_match_all('/<([a-z][a-z0-9]*)([^>]*)>/i', $html, $tags, PREG_SET_ORDER);
+
+        foreach ($tags as [, $tag, $attributes]) {
+            $attributes = trim($attributes, " \t\n\r/");
+
+            if ($attributes === '') {
+                continue;
+            }
+
+            if (strtolower($tag) !== 'a') {
+                return false;
+            }
+
+            preg_match_all('/([^\s=]+)(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s"\']+))?/', $attributes, $names);
+
+            if (array_diff(array_map(strtolower(...), $names[1]), ['href', 'target', 'rel']) !== []) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

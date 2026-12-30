@@ -7,6 +7,7 @@ use Filament\Support\Enums\Width;
 use Illuminate\Validation\ValidationException;
 use Mmoollllee\Cms\Filament\Concerns\CreatesDrafts;
 use Mmoollllee\Cms\Filament\Concerns\LocksRecords;
+use Mmoollllee\Cms\Filament\Concerns\WritesOnThePage;
 use Mmoollllee\Cms\Filament\Resources\Contents\TenantScopedContentResource;
 use Mmoollllee\Cms\Support\FormFieldValidation;
 
@@ -23,6 +24,7 @@ use Mmoollllee\Cms\Support\FormFieldValidation;
 abstract class ContentCreatePage extends CreateRecord
 {
     use CreatesDrafts;
+    use WritesOnThePage;
 
     protected Width|string|null $maxContentWidth = Width::ScreenTwoExtraLarge;
 

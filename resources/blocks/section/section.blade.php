@@ -89,6 +89,7 @@
             :navigation-context="$navigationContext"
             :anchor-id="$childAnchorId"
             :layout-preset="$childClasses"
+            :data-cms-block="\Mmoollllee\Cms\Support\Preview\BlockMarks::child($attributes->get(\Mmoollllee\Cms\Support\Preview\BlockMarks::ATTRIBUTE), $loop->index)"
             @class([$childClasses, 'relative z-10' => $hasBackground])
         />
     @endforeach

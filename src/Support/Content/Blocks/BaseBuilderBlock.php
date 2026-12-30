@@ -77,7 +77,9 @@ abstract class BaseBuilderBlock implements BuilderBlock
         // Without the HTML ability (Cms::ABILITY_EDIT_HTML) the editor alone, writing
         // the persisted field itself. The tab is a convenience, not a safeguard: the
         // stored HTML is re-parsed by TipTap on render either way (RichText).
-        if (! Gate::allows(Cms::ABILITY_EDIT_HTML)) {
+        // Nor with Filament's own builder: a split view writes into the field the block saves,
+        // which the HTML tab makes a code editor.
+        if ((! Gate::allows(Cms::ABILITY_EDIT_HTML)) || Cms::usesFilamentEditor()) {
             return RichEditor::make($name)
                 ->hiddenLabel()
                 ->customBlocks([

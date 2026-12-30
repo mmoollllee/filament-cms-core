@@ -51,6 +51,7 @@
             :content="$content"
             :anchor-id="$anchorId"
             :navigation-context="$navigationContext"
+            :data-cms-block="\Mmoollllee\Cms\Support\Preview\BlockMarks::of($content, $loop->index, $loop->count)"
         />
     @endforeach
 @endif

@@ -30,7 +30,9 @@ class BlockBuilderField extends Builder
     {
         $items = parent::getDefaultChildSchemas();
 
-        if ((! Cms::hasLazyBlockForms()) || (! $this->hasBlockPreviews()) || $this->hasInteractiveBlockPreviews()) {
+        // Filament's own builder never shows the form behind a preview: it opens the block's
+        // window, which builds a form of its own.
+        if ((! Cms::hasLazyBlockForms()) || Cms::usesFilamentEditor() || (! $this->hasBlockPreviews()) || $this->hasInteractiveBlockPreviews()) {
             return $items;
         }
 

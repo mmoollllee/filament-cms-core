@@ -8,6 +8,7 @@ use Filament\Support\Enums\Width;
 use Mmoollllee\Cms\Contracts\Content;
 use Mmoollllee\Cms\Filament\Concerns\LocksRecords;
 use Mmoollllee\Cms\Filament\Concerns\ManagesDrafts;
+use Mmoollllee\Cms\Filament\Concerns\WritesOnThePage;
 use Mmoollllee\Cms\Filament\Resources\Contents\TenantScopedContentResource;
 use Mmoollllee\Cms\Support\Preview\PreviewMode;
 
@@ -35,6 +36,7 @@ abstract class ContentEditPage extends EditRecord
         getDeleteFormAction as protected getDeleteFormActionGeneric;
         previewQuery as protected previewQueryGeneric;
     }
+    use WritesOnThePage;
 
     protected Width|string|null $maxContentWidth = Width::ScreenTwoExtraLarge;
 

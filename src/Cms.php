@@ -380,6 +380,43 @@ class Cms
     }
 
     // -------------------------------------------------------------------------
+    //  Editor (prototype for v1.0)
+    // -------------------------------------------------------------------------
+
+    /** The engine's own builder view: a click on a block's preview shows its form in place. */
+    public const EDITOR_CLASSIC = 'classic';
+
+    /**
+     * Filament's own builder: the sections fold to an outline and a block's form opens in a
+     * window of its own. No form stands in the page, so a host app can show the website
+     * beside the outline and have its texts written there (van-ons/filament-preview).
+     */
+    public const EDITOR_FILAMENT = 'filament';
+
+    protected static string $editor = self::EDITOR_CLASSIC;
+
+    /**
+     * How the block builders are edited: one of the EDITOR_* constants. A prototype to compare
+     * the editors for v1.0, read each time a builder is made
+     * ({@see \Mmoollllee\Cms\Filament\Forms\BlockBuilder::make()}), so a host app may set it
+     * per request. An unknown value keeps the classic editor.
+     */
+    public static function useEditor(string $editor): void
+    {
+        static::$editor = ($editor === self::EDITOR_FILAMENT) ? $editor : self::EDITOR_CLASSIC;
+    }
+
+    public static function editor(): string
+    {
+        return static::$editor;
+    }
+
+    public static function usesFilamentEditor(): bool
+    {
+        return static::$editor === self::EDITOR_FILAMENT;
+    }
+
+    // -------------------------------------------------------------------------
     //  RichEditor
     // -------------------------------------------------------------------------
 
@@ -1023,6 +1060,7 @@ class Cms
         static::$menuLocations = null;
         static::$nestedMenus = false;
         static::$lazyBlockForms = false;
+        static::$editor = self::EDITOR_CLASSIC;
         static::$buttonIcons = [];
         static::$blockIcons = [];
         static::$notices = false;

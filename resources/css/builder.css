@@ -746,3 +746,16 @@
     align-items: flex-start;
     gap: 0.5rem;
 }
+
+/* ── Filament's own builder (Cms::EDITOR_FILAMENT, prototype for v1.0) ─────────
+ * A block's title is the first field of its window. A block whose form stands in
+ * the page (a section) has the title in the builder's row already, so the field
+ * shows in a window only. That window is the section's own: its blocks stay in
+ * the page, where the builder lists them. */
+:where(.fi-cms-builder) .fi-grid-col:has(> .fi-sc-component > .fi-cms-block-title) {
+    display: none;
+}
+
+.fi-modal .fi-grid-col:has(> .fi-sc-component .fi-cms-builder) {
+    display: none;
+}

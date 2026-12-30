@@ -6,6 +6,12 @@ use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Builder;
 use Filament\Forms\Components\Builder\Block;
+use Filament\Forms\Components\Hidden;
+use Filament\Forms\Components\TextInput;
+use Filament\Support\Enums\SlideOverPosition;
+use Filament\Support\Enums\Width;
+use Filament\Support\Icons\Heroicon;
+use Mmoollllee\Cms\Cms;
 use Mmoollllee\Cms\Contracts\Tenant;
 use Mmoollllee\Cms\Support\Content\Blocks\BaseBuilderBlock;
 use Mmoollllee\Cms\Support\Content\Blocks\BuilderBlockRegistry;
@@ -40,14 +46,9 @@ class BlockBuilder
         ?string $sortableGroup = null,
         array $extraItemActions = [],
     ): Builder {
+        $filament = Cms::usesFilamentEditor();
+
         $builder = BlockBuilderField::make($statePath)
-            // Since Filament 5.7 the Builder renders PHP-side (toEmbeddedHtml);
-            // an explicit view re-enters the classic path: the package's override
-            // (inline preview editing, inactive-block UI, option badges, the
-            // picker's paste entry) in a view namespace of its own. Scoped HERE —
-            // not via a global configureUsing — so builders outside the CMS keep
-            // vendor rendering (see CmsCoreServiceProvider).
-            ->view('cms-filament-forms::components.builder')
             ->hiddenLabel()
             ->blockIcons()
             ->blockNumbers(false)
@@ -67,7 +68,25 @@ class BlockBuilder
             // ⌘C / ⌘V on a block a click selected (outside its fields): the two actions above.
             ->clipboardShortcuts()
             ->addActionLabel('Block hinzufügen')
-            ->blocks(static::grouped($blocks));
+            ->blocks(static::grouped($filament ? static::withTitleFields($blocks) : $blocks));
+
+        if ($filament) {
+            // Filament renders the builder. The marker keeps builder.css on the previews.
+            $builder->extraAttributes(['class' => 'fi-cms-builder']);
+
+            // An outline first: the sections of a page fold.
+            if ($sortableGroup === null) {
+                $builder->collapsible()->collapsed();
+            }
+        } else {
+            // Since Filament 5.7 the Builder renders PHP-side (toEmbeddedHtml);
+            // an explicit view re-enters the classic path: the package's override
+            // (inline preview editing, inactive-block UI, option badges, the
+            // picker's paste entry) in a view namespace of its own. Scoped HERE —
+            // not via a global configureUsing — so builders outside the CMS keep
+            // vendor rendering (see CmsCoreServiceProvider).
+            $builder->view('cms-filament-forms::components.builder');
+        }
 
         if ($previews) {
             $builder
@@ -75,7 +94,10 @@ class BlockBuilder
                 // The overridden builder view swaps the preview for the item's inline
                 // form on click ("inline editing"), so Filament's edit-modal action is
                 // redundant — hidden on every preview builder while that view renders.
-                ->editAction(fn (Action $action) => $action->hidden(static::rendersCmsView()))
+                // Filament's own builder keeps it: there it is the block's window.
+                ->editAction(fn (Action $action) => $filament
+                    ? static::editInWindow($action)
+                    : $action->hidden(static::rendersCmsView()))
                 ->addAction(fn (Action $action) => $action
                     ->modalHeading(fn (array $arguments, Builder $component): string => static::blockCreateHeading($arguments, $component))
                 )
@@ -131,6 +153,68 @@ class BlockBuilder
     {
         return method_exists(Builder::class, 'getAlpineAttributes')
             && method_exists(Builder::class, 'generateReorderingDescriptionHtml');
+    }
+
+    /**
+     * The window a block's form opens in with Filament's own builder: from the start of the
+     * screen, so a page shown beside the form stays in view.
+     */
+    protected static function editInWindow(Action $action): Action
+    {
+        return $action
+            ->label('Bearbeiten')
+            ->icon(Heroicon::OutlinedPencilSquare)
+            ->modalHeading(function (array $arguments, Builder $component): string {
+                $type = $component->getRawState()[$arguments['item']]['type'] ?? null;
+
+                return (($type === null) ? 'Block' : ($component->getBlock($type)?->getLabel() ?? $type)).' bearbeiten';
+            })
+            ->slideOver()
+            ->slideOverPosition(SlideOverPosition::Start)
+            ->modalWidth(Width::FourExtraLarge)
+            // What a split view presses for the block a click on the website names.
+            ->extraAttributes(['data-cms-block-window' => true], merge: true);
+    }
+
+    /**
+     * The blocks with their title as a field: the first in the block's window, and a text of
+     * the website, which a split view can have written there. The classic editor keeps the
+     * title in the block's row alone ({@see BaseBuilderBlock::optionHiddenFields()}); a block
+     * whose form stands in the page still has it there, so builder.css hides this field
+     * outside a window.
+     *
+     * @param  array<array-key, Block|array<Block>>  $blocks
+     * @return array<array-key, Block|array<Block>>
+     */
+    protected static function withTitleFields(array $blocks): array
+    {
+        return array_map(function (Block|array $block): Block|array {
+            if (is_array($block)) {
+                return static::withTitleFields($block);
+            }
+
+            $components = $block->getDefaultChildComponents();
+
+            if (! is_array($components)) {
+                return $block;
+            }
+
+            $others = array_filter(
+                $components,
+                fn (mixed $component): bool => ! (($component instanceof Hidden) && ($component->getName() === 'title')),
+            );
+
+            if (count($others) === count($components)) {
+                return $block;
+            }
+
+            return $block->schema([
+                TextInput::make('title')
+                    ->label('Titel')
+                    ->extraFieldWrapperAttributes(['class' => 'fi-cms-block-title']),
+                ...array_values($others),
+            ]);
+        }, $blocks);
     }
 
     /**

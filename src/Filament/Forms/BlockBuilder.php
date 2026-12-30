@@ -8,7 +8,6 @@ use Filament\Forms\Components\Builder;
 use Filament\Forms\Components\Builder\Block;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\TextInput;
-use Filament\Support\Enums\SlideOverPosition;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Mmoollllee\Cms\Cms;
@@ -156,8 +155,8 @@ class BlockBuilder
     }
 
     /**
-     * The window a block's form opens in with Filament's own builder: from the start of the
-     * screen, so a page shown beside the form stays in view.
+     * The window a block's form opens in with Filament's own builder: a modal in the middle
+     * of the screen, over the form and over a page shown beside it.
      */
     protected static function editInWindow(Action $action): Action
     {
@@ -169,9 +168,10 @@ class BlockBuilder
 
                 return (($type === null) ? 'Block' : ($component->getBlock($type)?->getLabel() ?? $type)).' bearbeiten';
             })
-            ->slideOver()
-            ->slideOverPosition(SlideOverPosition::Start)
             ->modalWidth(Width::FourExtraLarge)
+            // A long form scrolls inside the window; its heading and its buttons stay in view.
+            ->stickyModalHeader()
+            ->stickyModalFooter()
             // What a split view presses for the block a click on the website names.
             ->extraAttributes(['data-cms-block-window' => true], merge: true);
     }
